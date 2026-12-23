@@ -1,0 +1,20 @@
+CHANGELOG.md
+  h_8a472ace01776f 1,3,5-7
+README.md
+  h_8a472ace01776f 3-6,8-70,74-75,77-79
+package.json
+  h_8a472ace01776f 4,26
+review.module.css
+  h_8a472ace01776f 700-707
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "90edf812362a08f9c7c395d4cedd8f4e8bd0340d",
+  "prompts": {},
+  "humans": {
+    "h_8a472ace01776f": {
+      "author": "Thiago Pacheco <hi@sudoish.com>"
+    }
+  }
+}

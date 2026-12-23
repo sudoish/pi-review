@@ -1,0 +1,106 @@
+.gitignore
+  h_8a472ace01776f 1
+.impeccable/surfaces/review-view-tsx.md
+  h_8a472ace01776f 1-19
+CHANGELOG.md
+  h_8a472ace01776f 1-5
+PRODUCT.md
+  h_8a472ace01776f 1-36
+README.md
+  h_8a472ace01776f 1-13
+biome.json
+  h_8a472ace01776f 1
+commands.ts
+  h_8a472ace01776f 1-28
+contract.ts
+  h_8a472ace01776f 1-318
+decide.tsx
+  h_8a472ace01776f 1-111
+diff.tsx
+  h_8a472ace01776f 1-88
+examples/vim-keys.jsonc
+  h_8a472ace01776f 1-23
+findings.tsx
+  h_8a472ace01776f 1-203
+fold.tsx
+  h_8a472ace01776f 1-45
+instructions.ts
+  h_8a472ace01776f 1-25
+judgment.tsx
+  h_8a472ace01776f 1-111
+loaded.ts
+  h_8a472ace01776f 1-33
+machine.ts
+  h_8a472ace01776f 1-76
+messages.ts
+  h_8a472ace01776f 1-186
+package-lock.json
+  h_8a472ace01776f 1-4299
+package.json
+  h_8a472ace01776f 1-30
+parts.ts
+  h_8a472ace01776f 1-55
+patch.ts
+  h_8a472ace01776f 1-122
+plugin.json
+  h_8a472ace01776f 1-7
+plugin.ts
+  h_8a472ace01776f 1-7
+proof.tsx
+  h_8a472ace01776f 1-172
+reading.ts
+  h_8a472ace01776f 1-22
+review-view.tsx
+  h_8a472ace01776f 1-208
+review.module.css
+  h_8a472ace01776f 1-741
+sends.ts
+  h_8a472ace01776f 1-98
+sent-row.tsx
+  h_8a472ace01776f 1-51
+server.ts
+  h_8a472ace01776f 1-191
+settings.ts
+  h_8a472ace01776f 1-34
+stakes.ts
+  h_8a472ace01776f 1-189
+store.ts
+  h_8a472ace01776f 1-252
+summary.tsx
+  h_8a472ace01776f 1-231
+test/browser/run.mjs
+  h_8a472ace01776f 1-166
+test/browser/world.mjs
+  h_8a472ace01776f 1-238
+test/example.ts
+  h_8a472ace01776f 1-155
+test/server.test.ts
+  h_8a472ace01776f 1-125
+test/stakes.test.ts
+  h_8a472ace01776f 1-135
+test/tools.test.ts
+  h_8a472ace01776f 1-152
+tsconfig.json
+  h_8a472ace01776f 1-4
+turn-files.ts
+  h_8a472ace01776f 1-54
+view-types.ts
+  h_8a472ace01776f 1-6
+walkthrough.tsx
+  h_8a472ace01776f 1-171
+web.tsx
+  h_8a472ace01776f 1-63
+worker.ts
+  h_8a472ace01776f 1-349
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "abf8cf066fb8db1bfc242ebd0b74918ab86471c7",
+  "prompts": {},
+  "humans": {
+    "h_8a472ace01776f": {
+      "author": "Thiago Pacheco <hi@sudoish.com>"
+    }
+  }
+}

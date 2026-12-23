@@ -1,0 +1,125 @@
+// The review on the server: what an agent can write, what only a person can do.
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context, epochNow, until } from "@earendil-works/pi-roam/v1";
+import { type KindServer, kindServer, within } from "@earendil-works/pi-roam/v1/testing";
+import { isPicked, ReviewKind, wordsOf } from "../contract.ts";
+import { reviewPlugin } from "../plugin.ts";
+import reviewServer from "../server.ts";
+import { INPUT, PARTS } from "./example.ts";
+
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+
+let k: KindServer<typeof ReviewKind>;
+beforeEach(async () => {
+	k = await kindServer({ name: reviewPlugin.name, root: ROOT, server: reviewServer }, ReviewKind, context);
+});
+afterEach(() => k.close());
+
+const run = (at: "head" | "base", exit: number) => ({
+	kind: "run" as const,
+	title: "Try it",
+	at,
+	when: epochNow(),
+	command: "npm test",
+	exit,
+	ms: 1200,
+	edited: false,
+	lines: 1,
+	content: `exit ${exit}`,
+});
+
+async function opened(role: "participant" | "viewer" = "participant") {
+	const ann = await k.person("Ann");
+	const review = await k.thingIn(k.pi, "hooks#42", INPUT);
+	await k.role(k.pi, review, { kind: "person", person: ann.person }, role);
+	return { ann, review };
+}
+
+it("sets the stakes by rule as it is made, and keeps each file's patch", async () => {
+	const { ann, review } = await opened();
+	await k.holding(ann, k.pi, review, async (ref, ctx) => {
+		const { stakes, files, parts } = await until(
+			ref.data!,
+			({ files }) => files.length > 0,
+			within("the review", ctx),
+		);
+		assert.equal(stakes.level, "medium");
+		assert.deepEqual(stakes.reasons[0]?.paths, ["package.json"]);
+		assert.equal(files.length, 2);
+		assert.equal(parts.phase, "reading");
+		assert.match((await ref.patch!({ path: "src/webhook-client.ts" }, ctx)).patch, /attempt < 5/);
+	});
+});
+
+it("refuses a claim without evidence, one whose runs all failed, and lines outside the diff", async () => {
+	const { ann, review } = await opened();
+	await k.holding(ann, k.pi, review, async (ref, ctx) => {
+		const claim = { id: "a", claim: "It works.", state: "proven" as const, evidence: [] as string[] };
+		await assert.rejects(ref.put!({ claims: [claim] }, ctx), /without evidence/);
+		await ref.record!(run("base", 0), ctx);
+		await assert.rejects(ref.put!({ claims: [{ ...claim, evidence: ["e1"] }] }, ctx), /without evidence/);
+		await ref.record!(run("head", 1), ctx);
+		await assert.rejects(ref.put!({ claims: [{ ...claim, evidence: ["e2"] }] }, ctx), /every command/);
+		await ref.record!(run("head", 0), ctx);
+		await ref.put!({ claims: [{ ...claim, evidence: ["e1", "e3"] }] }, ctx);
+		assert.equal((await ref.content!({ evidence: "e3" }, ctx)).content, "exit 0");
+		const finding = { ...PARTS.findings![0]!, evidence: [] };
+		await assert.rejects(ref.put!({ findings: [{ ...finding, line: 400 }] }, ctx), /outside the diff/);
+		await assert.rejects(ref.put!({ findings: [{ ...finding, path: "other.ts" }] }, ctx), /not in the diff/);
+		await assert.rejects(ref.put!({ phase: "ready" }, ctx), /isn't ready without/);
+	});
+});
+
+it("isn't ready to send a person to marked steps while none is marked", async () => {
+	const { ann, review } = await opened();
+	await k.holding(ann, k.pi, review, async (ref, ctx) => {
+		await ref.record!(run("head", 0), ctx);
+		const parts = {
+			...PARTS,
+			claims: [{ ...PARTS.claims![0]!, evidence: ["e1"] }],
+			risk: { ...PARTS.risk!, raise: undefined },
+			findings: [],
+			steps: PARTS.steps!.map((step) => ({ ...step, attention: "skim" as const })),
+		};
+		delete parts.risk.raise;
+		await assert.rejects(ref.put!(parts, ctx), /mark at least one/);
+		await ref.put!({ ...parts, steps: PARTS.steps }, ctx);
+	});
+});
+
+it("keeps what a person picks and rewords apart from what the agent wrote", async () => {
+	const { ann, review } = await opened();
+	await k.holding(ann, k.pi, review, async (ref, ctx) => {
+		for (const [at, exit] of [
+			["base", 1],
+			["head", 0],
+			["head", 0],
+		] as const)
+			await ref.record!(run(at, exit), ctx);
+		await ref.put!(PARTS, ctx);
+		const [first, second] = PARTS.findings!;
+		await ref.pick!({ finding: 1, picked: false }, ctx);
+		await ref.pick!({ finding: 2, picked: true }, ctx);
+		await ref.word!({ finding: 2, comment: "Mine" }, ctx);
+		await ref.tick!({ step: "loop", read: true }, ctx);
+		const people = await until(ref.people!, ({ read }) => read.loop === true, within("the picks", ctx));
+		assert.deepEqual([isPicked(first!, people), isPicked(second!, people)], [false, true]);
+		assert.equal(wordsOf(second!, people), "Mine");
+		assert.equal(ref.data!.value.parts.findings?.[1]?.comment, second!.comment);
+		await ref.word!({ finding: 2, comment: null }, ctx);
+		await until(ref.people!, ({ wording }) => wording["2"] === undefined, within("the agent's words", ctx));
+		// It lives in no session here: nobody could be told, so no decision stays.
+		await assert.rejects(ref.settle!({ verdict: "approve", note: "", requestId: "r1" }, ctx));
+		assert.equal(ref.people!.value.decision, null);
+	});
+});
+
+it("lets a viewer read it and nothing else", async () => {
+	const { ann, review } = await opened("viewer");
+	await k.holding(ann, k.pi, review, async (ref) => {
+		assert.ok(ref.data !== undefined && ref.content !== undefined);
+		assert.deepEqual([ref.put, ref.pick, ref.settle, ref.allowRun], [undefined, undefined, undefined, undefined]);
+	});
+});

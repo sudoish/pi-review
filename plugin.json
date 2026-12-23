@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "sudoish.review",
+	"version": "0.1.0",
+	"title": "Proof review",
+	"description": "Pull request reviews that run the code first: an agent proves the change works, says what it is, why it is needed and how risky it is to merge, and guides you to a decision. Nothing reaches GitHub until you decide."
+}

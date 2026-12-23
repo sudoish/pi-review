@@ -5,7 +5,7 @@ import { Notice } from "@earendil-works/elanor-react";
 import { ErrorLine, type ThingViewProps, useAction, useCommand, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { COMMANDS } from "./commands.ts";
-import { isPicked, type ReviewKind, type Verdict } from "./contract.ts";
+import { includedIn, isPicked, type ReviewKind, type Verdict, wordsOf } from "./contract.ts";
 import { DecideForm } from "./decide.tsx";
 import { Findings } from "./findings.tsx";
 import { Approach, Radius, What } from "./judgment.tsx";
@@ -14,7 +14,7 @@ import { goTo, idOf, partAt, partOf, partProps, stepTo } from "./parts.ts";
 import { Proof } from "./proof.tsx";
 import { readingOf } from "./reading.ts";
 import styles from "./review.module.css";
-import { Answers, Bar, Head, Stakes } from "./summary.tsx";
+import { Answers, Bar, Head, Stakes, StakesReasons } from "./summary.tsx";
 import { Walkthrough } from "./walkthrough.tsx";
 
 export const REVIEW_READ = ["data", "people"] as const;
@@ -28,12 +28,20 @@ export function ReviewScreen({ held }: ThingViewProps<typeof ReviewKind, typeof 
 	const sending = useAction(held);
 	/** What a person opened or folded; the rest is as the review's depth has it. */
 	const [folds, setFolds] = useState<Readonly<Record<string, boolean>>>({});
-	const [editing, setEditing] = useState<number>();
+	const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({});
 	const [verdict, setVerdict] = useState<Verdict>();
 	const atDecision = useInView(root, "decide");
 	const { depth } = readingOf(data);
-	const { findings = [], movedTo } = data.parts;
-	const included = findings.filter((each) => isPicked(each, people)).length;
+	const { findings = [], headThen } = data.parts;
+	const shown = includedIn(findings, people);
+	const included = shown.length;
+	const unsaved = findings
+		.filter((each) => (drafts[String(each.n)] ?? wordsOf(each, people)).trim() !== wordsOf(each, people).trim())
+		.map(({ n }) => String(n));
+	const setDraft = (finding: number, words: string | undefined) =>
+		setDrafts(({ [String(finding)]: _, ...others }) =>
+			words === undefined ? others : { ...others, [String(finding)]: words },
+		);
 
 	const isOpen = (key: string, otherwise: boolean) => folds[key] ?? otherwise;
 	const setOpen = (key: string, open: boolean) => setFolds((now) => ({ ...now, [key]: open }));
@@ -73,7 +81,16 @@ export function ReviewScreen({ held }: ThingViewProps<typeof ReviewKind, typeof 
 		const at = root.current ? partAt(root.current, "step") : undefined;
 		if (at !== undefined) tick(idOf(at), people.read[idOf(at)] !== true);
 	});
-	useCommand(COMMANDS.reword, decide === undefined ? undefined : () => setEditing(findingAt()?.n));
+	useCommand(
+		COMMANDS.reword,
+		decide === undefined
+			? undefined
+			: () => {
+					const finding = findingAt();
+					if (finding !== undefined && drafts[String(finding.n)] === undefined)
+						setDraft(finding.n, wordsOf(finding, people));
+				},
+	);
 	useCommand(COMMANDS.decide, () => void go("decide"));
 	useCommand(COMMANDS.approve, choose("approve"));
 	useCommand(COMMANDS.comment, choose("comment"));
@@ -86,35 +103,40 @@ export function ReviewScreen({ held }: ThingViewProps<typeof ReviewKind, typeof 
 			? undefined
 			: async (what: Verdict, note: string) => {
 					const requestId = crypto.randomUUID();
-					const sent = await sending.run((ctx) => decide.settle({ verdict: what, note, requestId }, ctx));
+					const sent = await sending.run((ctx) => decide.settle({ verdict: what, note, shown, requestId }, ctx));
 					return sent.kind === "done";
 				};
 	return (
 		<div className={styles.view} data-review-view={data.parts.phase ?? ""} ref={root}>
 			<div className={styles.page} data-selectable="">
-				{movedTo === undefined ? null : (
-					<Notice.Root live={false} semantic="warning">
-						<Notice.Icon />
-						<Notice.Title>{t("moved", movedTo.slice(0, 9))}</Notice.Title>
-					</Notice.Root>
-				)}
-				{!data.pr.fork ? null : (
-					<Notice.Root live={false} semantic={people.mayRun ? "information" : "warning"}>
-						<Notice.Icon />
-						<Notice.Title>{t(people.mayRun ? "allowed" : "fork")}</Notice.Title>
-						{people.mayRun || decide === undefined ? null : (
-							<Notice.Actions>
-								<Notice.Action onClick={() => void action.run((ctx) => decide.allowRun({}, ctx))}>
-									{t("allowRun")}
-								</Notice.Action>
-							</Notice.Actions>
-						)}
-					</Notice.Root>
-				)}
+				<div className={styles.notices}>
+					{headThen === undefined || headThen === data.pr.head ? null : (
+						<Notice.Root live={false} semantic="warning">
+							<Notice.Icon />
+							<Notice.Title>
+								{headThen === "" ? t("headUnknown") : t("moved", headThen.slice(0, 9))}
+							</Notice.Title>
+						</Notice.Root>
+					)}
+					{!data.pr.fork ? null : (
+						<Notice.Root live={false} semantic={people.mayRun ? "information" : "warning"}>
+							<Notice.Icon />
+							<Notice.Title>{t(people.mayRun ? "allowed" : "fork")}</Notice.Title>
+							{people.mayRun || decide === undefined ? null : (
+								<Notice.Actions>
+									<Notice.Action onClick={() => void action.run((ctx) => decide.allowRun({}, ctx))}>
+										{t("allowRun")}
+									</Notice.Action>
+								</Notice.Actions>
+							)}
+						</Notice.Root>
+					)}
+				</div>
 				<section className={styles.top} {...partProps("section", "top")}>
 					<Head data={data} pr={data.pr} />
 					<Stakes data={data} />
 					<Answers data={data} go={go} />
+					<StakesReasons data={data} />
 				</section>
 				<Section id="what" title={t("how")}>
 					<What data={data} />
@@ -152,10 +174,10 @@ export function ReviewScreen({ held }: ThingViewProps<typeof ReviewKind, typeof 
 									}
 						}
 						data={data}
-						editing={editing}
+						drafts={drafts}
 						people={people}
 						read={read}
-						setEditing={setEditing}
+						setDraft={setDraft}
 					/>
 				</Section>
 				<ErrorLine text={action.error} />
@@ -168,6 +190,7 @@ export function ReviewScreen({ held }: ThingViewProps<typeof ReviewKind, typeof 
 						people={people}
 						send={send}
 						setVerdict={setVerdict}
+						unsaved={unsaved}
 						verdict={verdict}
 					/>
 				</Section>

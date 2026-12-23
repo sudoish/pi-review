@@ -1,7 +1,7 @@
 // The rules that set the stakes, and how closely to read.
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { filesOf, hasLine, rowsAround, rowsOf } from "../patch.ts";
+import { changesOf, hasLine, hunksOf, rowsAround, rowsOf } from "../patch.ts";
 import { settingsOf } from "../settings.ts";
 import { DEFAULTS, depthOf, globPattern, levelOf, stakesOf, type Weighed } from "../stakes.ts";
 
@@ -36,8 +36,18 @@ it("says why the stakes are what they are, the gravest first", () => {
 	assert.equal(reasons.length, 3);
 });
 
+it("goes by the words of a name, not by letters in it", () => {
+	for (const path of ["login.controller.ts", "src/passwordUtility.ts", "cli/src/credentials/validator.ts"])
+		assert.equal(level(path), "high", path);
+	assert.equal(level("src/session/token.ts"), "medium");
+	assert.equal(level("src/author-list.tsx", "LICENSE"), "low");
+	assert.equal(level("pnpm-lock.yaml"), "medium");
+	const renamed = { ...file("src/lib/enter.ts"), from: "src/auth/login.ts" };
+	assert.equal(stakesOf("o/r", [renamed], DEFAULTS).level, "high");
+});
+
 it("lets tests, docs and lockfiles count for nothing", () => {
-	assert.equal(level("src/auth/__tests__/login.ts", "docs/auth.md", "pnpm-lock.yaml"), "low");
+	assert.equal(level("src/auth/__tests__/login.ts", "docs/auth.md"), "low");
 	assert.equal(stakesOf("o/r", [file("test/big.ts", 5000)], DEFAULTS).lines, 0);
 });
 
@@ -67,12 +77,24 @@ it("sends a person to the code unless little can go wrong and all of it held", (
 		claims: [{ state: "proven" }],
 		path: "sound",
 		fit: "matches",
-		blocking: 0,
+		undo: "revert",
+		toFix: 0,
+		edited: false,
+		against: false,
+		closeSteps: 0,
 	};
 	const depth = (change: Partial<Weighed>) => depthOf({ ...fine, ...change }).depth;
 	assert.equal(depth({}), "findings");
 	assert.equal(depth({ level: "medium" }), "marked");
-	assert.equal(depth({ blocking: 1 }), "marked");
+	for (const doubt of [
+		{ toFix: 1 },
+		{ undo: "hard" },
+		{ edited: true },
+		{ against: true },
+		{ closeSteps: 1 },
+	] as const)
+		assert.equal(depth(doubt), "marked");
+	assert.deepEqual(depthOf({ ...fine, path: "unclear", fit: "missing" }).why, ["pathUnclear", "noDescription"]);
 	assert.equal(depth({ fit: "partly" }), "marked");
 	assert.equal(depth({ path: "concerns" }), "marked");
 	assert.equal(depth({ claims: [{ state: "proven" }, { state: "unproven" }] }), "marked");
@@ -83,8 +105,18 @@ it("sends a person to the code unless little can go wrong and all of it held", (
 	assert.equal(depth({ claims: [{ state: "proven" }, { state: "failed" }] }), "code");
 });
 
+it("lists a diff's files as git names them", () => {
+	const names = "M\0src/a.ts\0R100\0old name.ts\0new\tname.ts\0D\0gone.ts\0A\0pic.png\0";
+	const counts = "3\t2\tsrc/a.ts\0" + "0\t0\t\0old name.ts\0new\tname.ts\0" + "0\t1\tgone.ts\0-\t-\tpic.png\0";
+	assert.deepEqual(changesOf(names, counts), [
+		{ path: "src/a.ts", status: "changed", additions: 3, deletions: 2, binary: false },
+		{ path: "new\tname.ts", from: "old name.ts", status: "renamed", additions: 0, deletions: 0, binary: false },
+		{ path: "gone.ts", status: "removed", additions: 0, deletions: 1, binary: false },
+		{ path: "pic.png", status: "added", additions: 0, deletions: 0, binary: true },
+	]);
+});
+
 const DIFF = `diff --git a/src/a.ts b/src/a.ts
-index 1..2 100644
 --- a/src/a.ts
 +++ b/src/a.ts
 @@ -1,3 +1,4 @@ export function a() {
@@ -97,35 +129,11 @@ index 1..2 100644
 -old
 +new
  end
-diff --git a/old name.ts b/new name.ts
-similarity index 100%
-rename from old name.ts
-rename to new name.ts
-diff --git a/gone.ts b/gone.ts
-deleted file mode 100644
---- a/gone.ts
-+++ /dev/null
-@@ -1 +0,0 @@
---- a line that looks like a head
-diff --git a/pic.png b/pic.png
-new file mode 100644
-Binary files /dev/null and b/pic.png differ
 `;
 
-it("reads a diff's files", () => {
-	assert.deepEqual(
-		filesOf(DIFF).map(({ path, status, additions, deletions }) => [path, status, additions, deletions]),
-		[
-			["src/a.ts", "changed", 3, 2],
-			["new name.ts", "renamed", 0, 0],
-			["gone.ts", "removed", 0, 1],
-			["pic.png", "added", 0, 0],
-		],
-	);
-});
-
 it("knows which lines are in the diff, and shows those around a range", () => {
-	const rows = rowsOf(filesOf(DIFF)[0]!.patch);
+	const rows = rowsOf(hunksOf(DIFF));
+	assert.equal(hunksOf("diff --git a/x b/x\nsimilarity index 100%\n"), "");
 	assert.ok(hasLine(rows, 2, "new") && hasLine(rows, 2, "old") && hasLine(rows, 41, "new"));
 	assert.ok(!hasLine(rows, 20, "new"));
 	const second = rowsAround(rows, 41, 41);

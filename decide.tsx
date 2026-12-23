@@ -14,6 +14,7 @@ export function DecideForm({
 	data,
 	people,
 	included,
+	unsaved,
 	verdict,
 	setVerdict,
 	send,
@@ -23,6 +24,8 @@ export function DecideForm({
 	readonly data: ReviewData;
 	readonly people: People;
 	readonly included: number;
+	/** Findings with words written and not saved. */
+	readonly unsaved: readonly string[];
 	readonly verdict: Verdict | undefined;
 	readonly setVerdict: (verdict: Verdict | undefined) => void;
 	/** `undefined`: this person can't decide. Answers whether it went. */
@@ -89,7 +92,7 @@ export function DecideForm({
 					/>
 					<div className={styles.sendRow}>
 						<Button
-							disabled={verdict === undefined}
+							disabled={verdict === undefined || unsaved.length > 0}
 							onClick={async () => {
 								if (verdict === undefined || !(await send(verdict, note.trim()))) return;
 								setNote("");
@@ -97,10 +100,14 @@ export function DecideForm({
 							}}
 							pending={pending}
 						>
-							{included === 0 && note.trim() === "" ? t("sendNothing") : t("send")}
+							{included === 0 ? t("sendNothing") : t("send")}
 						</Button>
 						<p className={styles.quiet}>
-							{included === 0 && note.trim() === "" ? t("sendNothingHint") : t("sendHint")}
+							{unsaved.length > 0
+								? t("unsaved", unsaved.join(", "))
+								: included === 0
+									? t("sendNothingHint")
+									: t("sendHint")}
 						</p>
 					</div>
 				</>

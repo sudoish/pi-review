@@ -4,7 +4,7 @@ import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, epochNow, until } from "@earendil-works/pi-roam/v1";
 import { type KindServer, kindServer, within } from "@earendil-works/pi-roam/v1/testing";
-import { isPicked, ReviewKind, wordsOf } from "../contract.ts";
+import { includedIn, isPicked, ReviewKind, wordsOf } from "../contract.ts";
 import { reviewPlugin } from "../plugin.ts";
 import reviewServer from "../server.ts";
 import { INPUT, PARTS } from "./example.ts";
@@ -110,8 +110,23 @@ it("keeps what a person picks and rewords apart from what the agent wrote", asyn
 		assert.equal(ref.data!.value.parts.findings?.[1]?.comment, second!.comment);
 		await ref.word!({ finding: 2, comment: null }, ctx);
 		await until(ref.people!, ({ wording }) => wording["2"] === undefined, within("the agent's words", ctx));
+		// Finding 2 becomes another: what the person did to the old one isn't about it.
+		await ref.word!({ finding: 2, comment: "Mine" }, ctx);
+		await ref.put!({ findings: [first!, { ...second!, title: "Something else" }] }, ctx);
+		const kept = await until(ref.people!, ({ picks }) => picks["2"] === undefined, within("the new 2", ctx));
+		assert.deepEqual([kept.picks, kept.wording], [{ "1": false }, {}]);
+		await assert.rejects(ref.put!({ claims: [{ ...PARTS.claims![0]!, state: "pending" }] }, ctx), /pending/);
+		await ref.put!({ findings: PARTS.findings }, ctx);
 		// It lives in no session here: nobody could be told, so no decision stays.
-		await assert.rejects(ref.settle!({ verdict: "approve", note: "", requestId: "r1" }, ctx));
+		await assert.rejects(
+			ref.settle!(
+				{ verdict: "approve", note: "", shown: [{ n: 1, words: "Old", mine: false }], requestId: "r1" },
+				ctx,
+			),
+			/changed/,
+		);
+		const shown = includedIn(PARTS.findings!, ref.people!.value);
+		await assert.rejects(ref.settle!({ verdict: "approve", note: "", shown, requestId: "r2" }, ctx), /no session/);
 		assert.equal(ref.people!.value.decision, null);
 	});
 });

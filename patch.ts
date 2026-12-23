@@ -1,16 +1,18 @@
-// A pull request's diff: cut into files (`filesOf`, on the worker as a review is made), and one file's patch read into
+// A pull request's diff: its files as git lists them (`changesOf`, on the worker as a review is made), and one file's patch read into
 // rows (`rowsOf`, for the page to draw and for the server to check that a finding's line is in the diff).
 
 export type Status = "added" | "changed" | "removed" | "renamed";
 export type Side = "old" | "new";
 
-export type FilePatch = {
+export type FileChange = {
 	path: string;
+	/** What a renamed file was called. */
+	from?: string;
 	status: Status;
 	additions: number;
 	deletions: number;
-	/** Its hunks as git writes them, from the first `@@`; empty for a binary file or one too large to keep. */
-	patch: string;
+	/** Git shows no lines of it. */
+	binary: boolean;
 };
 
 export type Row =
@@ -23,44 +25,41 @@ export type Row =
 			readonly text: string;
 	  };
 
-/** `git diff`'s answer as its files. Needs `core.quotepath=off` and the default `a/` and `b/` prefixes. */
-export function filesOf(diff: string): FilePatch[] {
-	const files: FilePatch[] = [];
-	for (const part of diff.split(/^(?=diff --git )/m)) {
-		if (!part.startsWith("diff --git ")) continue;
-		const start = part.search(/^@@ /m);
-		const head = start === -1 ? part : part.slice(0, start);
-		const patch = start === -1 ? "" : part.slice(start);
-		const named = (mark: string) => new RegExp(`^${mark} (.+?)\\t?$`, "m").exec(head)?.[1];
-		const renamed = named("rename to");
-		const added = named("\\+\\+\\+");
-		const removed = named("---");
-		const path =
-			renamed ??
-			(added !== undefined && added !== "/dev/null"
-				? added.slice(2)
-				: removed !== undefined && removed !== "/dev/null"
-					? removed.slice(2)
-					: (/^diff --git a\/(.+) b\/\1$/m.exec(head)?.[1] ?? /^diff --git a\/.+ b\/(.+)$/m.exec(head)?.[1]));
-		if (path === undefined) continue;
-		const rows = rowsOf(patch);
-		const count = (change: "add" | "remove") =>
-			rows.filter((row) => row.kind === "line" && row.change === change).length;
-		files.push({
-			path,
-			status: /^new file mode/m.test(head)
-				? "added"
-				: /^deleted file mode/m.test(head)
-					? "removed"
-					: renamed !== undefined
-						? "renamed"
-						: "changed",
-			additions: count("add"),
-			deletions: count("remove"),
-			patch,
-		});
+const STATUSES: Readonly<Record<string, Status>> = { A: "added", D: "removed", R: "renamed", C: "added" };
+
+/**
+ * The files of a diff from `git diff --name-status -z` and `--numstat -z`, both with `-M`: names as they are, whatever is
+ * in them, and every file however large its diff.
+ */
+export function changesOf(nameStatus: string, numstat: string): FileChange[] {
+	const counts = new Map<string, readonly [number, number, boolean]>();
+	const numbers = numstat.split("\0");
+	for (let at = 0; at < numbers.length; at++) {
+		const [added, removed, ...name] = numbers[at]!.split("\t");
+		if (added === undefined || removed === undefined) continue;
+		// A rename's names follow in fields of their own: the old, the new.
+		const short = name.join("\t");
+		if (short === "") at += 2;
+		const path = short === "" ? numbers[at] : short;
+		if (path !== undefined) counts.set(path, [Number(added) || 0, Number(removed) || 0, added === "-"]);
+	}
+	const files: FileChange[] = [];
+	const fields = nameStatus.split("\0");
+	for (let at = 0; at + 1 < fields.length; at++) {
+		const letter = fields[at]![0] ?? "";
+		const from = letter === "R" || letter === "C" ? fields[++at] : undefined;
+		const path = fields[++at]!;
+		const [additions, deletions, binary] = counts.get(path) ?? [0, 0, true];
+		const renamed = letter === "R" && from !== undefined ? { from } : {};
+		files.push({ path, ...renamed, status: STATUSES[letter] ?? "changed", additions, deletions, binary });
 	}
 	return files;
+}
+
+/** One file's hunks in its `git diff`, from the first `@@`; empty where it has none. */
+export function hunksOf(diff: string): string {
+	const at = diff.startsWith("@@ ") ? 0 : diff.indexOf("\n@@ ") + 1;
+	return at === 0 && !diff.startsWith("@@ ") ? "" : diff.slice(at);
 }
 
 /** The rows of one file's hunks. */

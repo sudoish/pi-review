@@ -8,7 +8,12 @@ export type Level = "low" | "medium" | "high";
 /** One rule: files that make a change matter more. `repo` (`owner/name`) limits it to one repository. */
 export type Rule = {
 	readonly repo?: string | undefined;
-	readonly paths: readonly string[];
+	/** Globs over the whole path. */
+	readonly paths?: readonly string[] | undefined;
+	/** Words of the path, as `loginController.ts` is login and controller. */
+	readonly words?: readonly string[] | undefined;
+	/** Counts tests, lockfiles and docs too. */
+	readonly quiet?: boolean | undefined;
 	readonly level: "medium" | "high";
 	readonly because: string;
 };
@@ -19,7 +24,13 @@ export type Settings = {
 	readonly size: { readonly medium: number; readonly high: number };
 };
 
-export type ChangedFile = { readonly path: string; readonly additions: number; readonly deletions: number };
+export type ChangedFile = {
+	readonly path: string;
+	/** What a renamed file was called: moving it away from a rule matters as much. */
+	readonly from?: string | undefined;
+	readonly additions: number;
+	readonly deletions: number;
+};
 
 /** Why the stakes are what they are: the rule's words and the files it matched. */
 export type Reason = { level: Level; because: string; paths: string[] };
@@ -28,13 +39,25 @@ export type Stakes = { level: Level; reasons: Reason[]; lines: number };
 const RANK: Readonly<Record<Level, number>> = { low: 0, medium: 1, high: 2 };
 export const higher = (a: Level, b: Level): Level => (RANK[a] >= RANK[b] ? a : b);
 
+const LOCKFILES = ["**/{package-lock.json,pnpm-lock.yaml,yarn.lock,Cargo.lock,go.sum,uv.lock,poetry.lock}"];
+const words = (text: string): readonly string[] => text.split(" ");
+
+/** The words of `path`: its names cut at capitals, dashes, dots and underscores. */
+export const wordsIn = (path: string): readonly string[] =>
+	path
+		.replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+		.replace(/([A-Z])([A-Z][a-z])/g, "$1 $2")
+		.toLowerCase()
+		.split(/[^a-z0-9]+/);
+
 /** Files that say little about risk: they never match a rule and count for no size. */
 const QUIET = [
 	"**/{test,tests,__tests__,__mocks__,fixtures,testdata,e2e,cypress,playwright}/**",
 	"**/*.{test,spec}.*",
 	"**/*_test.*",
 	"**/*.{md,mdx,snap,svg,png,jpg}",
-	"**/{package-lock.json,pnpm-lock.yaml,yarn.lock,Cargo.lock,go.sum,uv.lock}",
+	"**/{LICENSE,LICENCE,NOTICE}*",
+	...LOCKFILES,
 	"**/{generated,__generated__,dist}/**",
 ];
 
@@ -43,25 +66,26 @@ export const DEFAULTS: Settings = {
 	rules: [
 		{ paths: ["**/migrations/**", "**/*.sql"], level: "high", because: "Changes stored data or its schema" },
 		{
-			paths: [
-				"**/{auth,authentication,authorization,permissions,rbac,sso,oauth,saml,ldap}/**",
-				"**/*{auth,permission,credential,secret,encrypt,crypto}*",
-			],
+			words: words(
+				"auth authentication authorization authorize login logout signin signup password passwords credential credentials " +
+					"permission permissions secret secrets encryption encrypt decrypt crypto oauth oidc sso saml ldap rbac jwt mfa csrf",
+			),
 			level: "high",
 			because: "Touches sign-in, permissions or secrets",
 		},
 		{
-			paths: ["**/*{billing,payment,invoice,subscription,license}*", "**/*{billing,payment,license}*/**"],
+			words: words("billing payment payments invoice invoices license licensing"),
 			level: "high",
 			because: "Touches billing or licensing",
 		},
 		{
-			paths: [
-				"**/{api,public-api,openapi,proto}/**",
-				"**/*.{proto,graphql}",
-				"**/openapi*",
-				"**/*{contract,schema}*",
-			],
+			words: words("token session sessions cookie cookies"),
+			level: "medium",
+			because: "May touch sign-in: tokens, sessions or cookies",
+		},
+		{
+			paths: ["**/{api,public-api,openapi,proto}/**", "**/*.{proto,graphql}", "**/openapi*"],
+			words: words("contract contracts schema schemas"),
 			level: "medium",
 			because: "Changes something other code or clients rely on",
 		},
@@ -77,7 +101,11 @@ export const DEFAULTS: Settings = {
 			because: "Changes how it is built or deployed",
 		},
 		{
-			paths: ["**/{package.json,go.mod,Cargo.toml,pyproject.toml,requirements*.txt,pnpm-workspace.yaml}"],
+			paths: [
+				"**/{package.json,go.mod,Cargo.toml,pyproject.toml,requirements*.txt,pnpm-workspace.yaml}",
+				...LOCKFILES,
+			],
+			quiet: true,
 			level: "medium",
 			because: "Changes dependencies or package settings",
 		},
@@ -124,7 +152,13 @@ export function stakesOf(repo: string, files: readonly ChangedFile[], settings: 
 	const reasons: Reason[] = [];
 	for (const rule of settings.rules) {
 		if (rule.repo !== undefined && rule.repo.toLowerCase() !== repo.toLowerCase()) continue;
-		const paths = loud.map(({ path }) => path).filter(matcher(rule.paths));
+		const inGlobs = matcher(rule.paths ?? []);
+		const isWord = new Set(rule.words ?? []);
+		const hit = (path: string | undefined) =>
+			path !== undefined && (inGlobs(path) || wordsIn(path).some((word) => isWord.has(word)));
+		const paths = (rule.quiet ? files : loud)
+			.filter(({ path, from }) => hit(path) || hit(from))
+			.map(({ path }) => path);
 		if (paths.length > 0) reasons.push({ level: rule.level, because: rule.because, paths });
 	}
 	const size: Level = lines >= settings.size.high ? "high" : lines >= settings.size.medium ? "medium" : "low";
@@ -147,7 +181,14 @@ export type Weighed = {
 	readonly claims: readonly { readonly state: "pending" | "proven" | "failed" | "unproven" }[];
 	readonly path: "sound" | "concerns" | "unsound" | "unclear" | undefined;
 	readonly fit: "matches" | "partly" | "differs" | "missing" | undefined;
-	readonly blocking: number;
+	readonly undo: "revert" | "careful" | "hard" | undefined;
+	/** Findings that block or should be fixed. */
+	readonly toFix: number;
+	/** A claim rests on runs in a checkout that wasn't as committed. */
+	readonly edited: boolean;
+	/** The agent proposes to request changes. */
+	readonly against: boolean;
+	readonly closeSteps: number;
 };
 
 /** Why that deep, each a key of the page's texts. */
@@ -157,33 +198,44 @@ export type DepthReason =
 	| "failed"
 	| "nothingProven"
 	| "someUnproven"
+	| "edited"
 	| "pathUnsound"
 	| "pathConcerns"
+	| "pathUnclear"
 	| "fit"
-	| "blocking"
+	| "noDescription"
+	| "hard"
+	| "toFix"
+	| "against"
+	| "closeSteps"
 	| "low"
 	| "allProven";
 
 /**
- * How deep to read, and what alone makes it so. The findings alone are enough only where little can go wrong and everything held: low
- * stakes, every claim proven by running it, a sound path, a description that matches and nothing blocking.
+ * How deep to read, and what alone makes it so. The findings alone are enough only where little can go wrong and
+ * everything held: any doubt the review itself has sends the person to the steps marked close, at least.
  */
 export function depthOf(weighed: Weighed): { readonly depth: Depth; readonly why: readonly DepthReason[] } {
-	const { level, claims, path, fit, blocking } = weighed;
-	const proven = claims.filter(({ state }) => state === "proven").length;
+	const { level, claims, path, fit, undo, toFix, edited, against, closeSteps } = weighed;
 	const code: DepthReason[] = [];
 	if (level === "high") code.push("high");
 	if (claims.some(({ state }) => state === "failed")) code.push("failed");
-	if (proven === 0) code.push("nothingProven");
+	if (!claims.some(({ state }) => state === "proven")) code.push("nothingProven");
 	if (path === "unsound") code.push("pathUnsound");
+	if (code.length > 0) return { depth: "code", why: code };
 	const marked: DepthReason[] = [];
 	if (level === "medium") marked.push("medium");
-	if (proven > 0 && claims.some(({ state }) => state === "unproven" || state === "pending"))
-		marked.push("someUnproven");
-	if (path !== "sound" && path !== "unsound") marked.push("pathConcerns");
-	if (fit !== "matches") marked.push("fit");
-	if (blocking > 0) marked.push("blocking");
-	if (code.length > 0) return { depth: "code", why: code };
+	if (undo === "hard") marked.push("hard");
+	if (toFix > 0) marked.push("toFix");
+	if (claims.some(({ state }) => state !== "proven")) marked.push("someUnproven");
+	if (edited) marked.push("edited");
+	if (path === "concerns") marked.push("pathConcerns");
+	if (path === "unclear" || path === undefined) marked.push("pathUnclear");
+	if (fit === "missing" || fit === undefined) marked.push("noDescription");
+	else if (fit !== "matches") marked.push("fit");
+	// These two only where nothing above already says it.
+	if (against && marked.length === 0) marked.push("against");
+	if (closeSteps > 0 && marked.length === 0) marked.push("closeSteps");
 	if (marked.length > 0) return { depth: "marked", why: marked };
 	return { depth: "findings", why: ["low", "allProven"] };
 }

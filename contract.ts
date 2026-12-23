@@ -53,6 +53,8 @@ export type PullRequest = Static<typeof PullRequest>;
 
 const FILE = {
 	path: words(1000),
+	/** What a renamed file was called. */
+	from: opt(words(1000)),
 	status: oneOf("added", "changed", "removed", "renamed"),
 	additions: int({ min: 0 }),
 	deletions: int({ min: 0 }),
@@ -204,10 +206,13 @@ export const PARTS = {
 	findings: opt(arr(Finding, { max: 30 })),
 	proposal: opt(obj({ verdict: Verdict, because: words(400) })),
 	checked: opt(described(words(900), "What you couldn't cover, and what CI says.")),
-	movedTo: opt(described(str({ pattern: "^[0-9a-f]{40}$" }), "The pull request's head now, where it moved on.")),
 	draft: opt(described(words(500), "The address of the draft review on GitHub, once made.")),
 };
-export const Parts = obj(PARTS);
+export const Parts = obj({
+	...PARTS,
+	/** The pull request's head on GitHub when the review was finished; empty: it couldn't be asked. */
+	headThen: opt(str({ max: 40 })),
+});
 export type Parts = Static<typeof Parts>;
 
 const EVIDENCE = {
@@ -245,11 +250,24 @@ export const ReviewData = obj({
 });
 export type ReviewData = Static<typeof ReviewData>;
 
+/** A finding as it goes to GitHub: what the person saw when they decided. */
+export const Included = obj({
+	n: int(),
+	path: opt(str()),
+	line: opt(int()),
+	startLine: opt(int()),
+	side: opt(oneOf("new", "old")),
+	words: str(),
+	/** The person put it in their own words. */
+	mine: bool(),
+});
+export type Included = Static<typeof Included>;
+
 /** What people did with it; an agent reads it and can't write it. */
 export const Decision = obj({
 	verdict: Verdict,
 	note: str({ max: 4000 }),
-	findings: arr(int()),
+	findings: arr(Included),
 	by: str(),
 	at: EpochMs,
 });
@@ -272,6 +290,23 @@ export const isPicked = (finding: Finding, people: People): boolean =>
 export const wordsOf = (finding: Finding, people: People): string =>
 	people.wording[String(finding.n)] ?? finding.comment;
 
+/** The findings that go to GitHub as things stand. */
+export const includedIn = (findings: readonly Finding[], people: People): Included[] =>
+	findings
+		.filter((each) => isPicked(each, people))
+		.map((each) => {
+			const { n, path, line, startLine, side } = each;
+			return {
+				n,
+				...(path === undefined ? {} : { path }),
+				...(line === undefined ? {} : { line }),
+				...(startLine === undefined ? {} : { startLine }),
+				...(side === undefined ? {} : { side }),
+				words: wordsOf(each, people),
+				mine: people.wording[String(n)] !== undefined,
+			};
+		});
+
 export const ReviewView = reviewPlugin.view("review");
 
 export const ReviewKind = reviewPlugin.thing("review", {
@@ -287,7 +322,8 @@ export const ReviewKind = reviewPlugin.thing("review", {
 		word: method(obj({ finding: int(), comment: nullable(words(4000)) })),
 		tick: method(obj({ step: str({ max: 40 }), read: bool() })),
 		allowRun: method(obj({})),
-		settle: method(obj({ verdict: Verdict, note: str({ max: 4000 }), requestId: words(100) })),
+		/** `shown`: the findings as the page had them; refused where they changed since. */
+		settle: method(obj({ verdict: Verdict, note: str({ max: 4000 }), shown: arr(Included), requestId: words(100) })),
 	},
 	ticks: {
 		read: { label: messages.message("tickRead"), gives: ["data", "people", "patch", "content"], atLeast: viewer },

@@ -25,7 +25,7 @@ import {
 	thingServer,
 	WorkspaceKindOf,
 } from "@earendil-works/pi-roam/v1/server";
-import { DecisionEntry, FileRow, isPicked, LeaveEntry, ReviewKind, StakesRow } from "./contract.ts";
+import { DecisionEntry, FileRow, type Included, includedIn, LeaveEntry, ReviewKind, StakesRow } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { reviewPlugin } from "./plugin.ts";
 import { decisionText, leaveText, sayInSession } from "./sends.ts";
@@ -126,11 +126,13 @@ export default defineFacet((host, self) => {
 						ctx,
 					);
 				},
-				settle: async ({ verdict, note, requestId }, ctx) => {
+				settle: async ({ verdict, note, shown, requestId }, ctx) => {
 					const { data, people } = await now(ctx);
 					if (data.parts.phase !== "ready")
 						throw invalid("args", "review: not finished yet", { message: messages.message("tooEarly") });
-					const findings = (data.parts.findings ?? []).filter((each) => isPicked(each, people)).map(({ n }) => n);
+					const findings = includedIn(data.parts.findings ?? [], people);
+					if (JSON.stringify(findings) !== JSON.stringify(includedOf(shown)))
+						throw invalid("args", "review: the findings changed", { message: messages.message("changed") });
 					const by = ctx.principal?.kind === "person" ? ctx.principal.name : "";
 					// Kept before the agent hears of it, as its export reads it; taken back where it can't be told.
 					await did({ decision: { verdict, note, findings, by, at: epochNow() } }, ctx);
@@ -138,7 +140,13 @@ export default defineFacet((host, self) => {
 						return await sayInSession(
 							target,
 							(name) => ({
-								text: decisionText({ review: thing, pr: data.pr, verdict, findings, note }),
+								text: decisionText({
+									review: thing,
+									pr: data.pr,
+									verdict,
+									findings: findings.map(({ n }) => n),
+									note,
+								}),
 								entry: {
 									kind: DecisionEntry.kind,
 									data: { review: thing, name, verdict, findings: findings.length, note },
@@ -164,6 +172,18 @@ export default defineFacet((host, self) => {
 		},
 	});
 });
+
+/** `shown` in one order of fields, to compare. */
+const includedOf = (shown: readonly Included[]): Included[] =>
+	shown.map(({ n, path, line, startLine, side, words, mine }) => ({
+		n,
+		...(path === undefined ? {} : { path }),
+		...(line === undefined ? {} : { line }),
+		...(startLine === undefined ? {} : { startLine }),
+		...(side === undefined ? {} : { side }),
+		words,
+		mine,
+	}));
 
 /** What a review shows for the moment between its rows going and itself. */
 const GONE = {

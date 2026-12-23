@@ -32,6 +32,8 @@ const ENVIRONMENTS = fileURLToPath(
 );
 after(() => rmSync(join(ROOT, ".."), { recursive: true, force: true }));
 
+process.env.REVIEW_TEST_API_KEY = "a value no command may see";
+
 let t: TestServer;
 let h: TestHarness;
 let folder: string;
@@ -132,6 +134,27 @@ it("says when the checkout was edited, and refuses one at another commit", async
 		`return await ${T}prove({ review: ${JSON.stringify(answerOf(edited).review)}, title: "x", command: "true" });`,
 	);
 	assert.match(refused, /evidence is of the head/);
+});
+
+it("records a failure in a pipe, hides secrets, and takes nothing that moved the checkout", async () => {
+	const { turn, before } = prepared();
+	const text = await script(`
+		const { review } = await ${T}make({ turn: ${JSON.stringify(turn)} });
+		const prove = (command, cwd) => ${T}prove({ review, title: "x", command, ...(cwd ? { cwd } : {}) });
+		const piped = await prove("sh -c 'echo FAILED; exit 3' | tail -5");
+		const secret = await prove('echo "[$REVIEW_TEST_API_KEY]" ghp_abcdefghijklmnopqrstuvwxyz');
+		const wrote = await prove("echo echo 9 > src/sum.sh; sh src/sum.sh 2 3");
+		let moved = "";
+		try {
+			await prove("git -c user.name=t -c user.email=t@t commit -q --allow-empty -m x", ${JSON.stringify(before)});
+		} catch (error) { moved = error.message; }
+		const { data } = await ${T}read({ review });
+		return { piped: piped.exit, secret: secret.output, edited: data.evidence.map((each) => each.edited), moved };`);
+	const { piped, secret, edited, moved } = answerOf(text);
+	assert.equal(piped, 3);
+	assert.equal(secret, "[] [secret]");
+	assert.deepEqual(edited, [false, false, true]);
+	assert.match(moved, /moved the checkout/);
 });
 
 it("runs no fork's code unless a person allowed it", async () => {

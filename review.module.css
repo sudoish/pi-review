@@ -56,6 +56,15 @@
 	gap: var(--semantic-dimension-space-gap-large);
 }
 
+.notices {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.notices:not(:empty) {
+	margin-block-end: var(--semantic-dimension-space-gap-large);
+}
+
 .head {
 	display: flex;
 	flex-direction: column;
@@ -742,8 +751,26 @@
 }
 
 @container review (inline-size < 24rem) {
+	.top {
+		gap: var(--semantic-dimension-space-gap-medium);
+	}
+
+	.stakes {
+		padding-block-start: var(--semantic-dimension-space-gap-medium);
+	}
+
+	.title,
+	.depth {
+		font: var(--semantic-typography-heading-app-5);
+	}
+
+	.lead {
+		font: var(--semantic-typography-ui-primary);
+	}
+
 	.answer {
-		grid-template-columns: minmax(0, 1fr);
-		gap: 0;
+		grid-template-columns: 5.5rem minmax(0, 1fr);
+		padding-block: var(--semantic-dimension-space-padding-x-small);
+		font: var(--semantic-typography-ui-secondary);
 	}
 }

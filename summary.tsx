@@ -23,7 +23,13 @@ const WHY: Readonly<Record<DepthReason, Parameters<typeof messages.message>[0]>>
 	pathUnsound: "whyPathUnsound",
 	pathConcerns: "whyPathConcerns",
 	fit: "whyFit",
-	blocking: "whyBlocking",
+	edited: "whyEdited",
+	pathUnclear: "whyPathUnclear",
+	noDescription: "whyNoDescription",
+	hard: "whyHard",
+	toFix: "whyToFix",
+	against: "whyAgainst",
+	closeSteps: "whyCloseSteps",
 	low: "whyLow",
 	allProven: "whyAllProven",
 };
@@ -69,10 +75,8 @@ export function Head({ pr, data }: { readonly pr: PullRequest; readonly data: Re
 
 export function Stakes({ data }: { readonly data: ReviewData }) {
 	const { t } = useMessages(messages);
-	const { stakes, parts } = data;
+	const { parts } = data;
 	const { level, depth, why } = readingOf(data);
-	const raise = parts.risk?.raise;
-	const raised = raise !== undefined && level !== stakes.level;
 	const phase = parts.phase ?? "reading";
 	return (
 		<div className={styles.stakes}>
@@ -98,6 +102,19 @@ export function Stakes({ data }: { readonly data: ReviewData }) {
 					{t("because", new Intl.ListFormat("en").format(why.map((each) => t(WHY[each] as "whyLow"))))}
 				</p>
 			)}
+		</div>
+	);
+}
+
+/** Why the stakes are what they are: the rules that matched, and an agent's reason for raising them. */
+export function StakesReasons({ data }: { readonly data: ReviewData }) {
+	const { t } = useMessages(messages);
+	const { stakes, parts } = data;
+	const raise = parts.risk?.raise;
+	const raised = raise !== undefined && readingOf(data).level !== stakes.level;
+	return (
+		<div>
+			<h2 className={styles.sub}>{t("whyStakes")}</h2>
 			<ul className={styles.reasons}>
 				{raised ? <li>{t("raised", raise.because)}</li> : null}
 				{stakes.reasons.map(({ because, paths }) => (
@@ -220,7 +237,7 @@ export function Bar({
 			<span className={styles.barText}>
 				{depth === undefined ? t("depthPending") : t(DEPTH[depth])}
 				{depth === undefined ? null : (
-					<span className={styles.quiet}>, {t("included", included).toLowerCase()}</span>
+					<span className={styles.barMore}>, {t("included", included).toLowerCase()}</span>
 				)}
 			</span>
 			<Button density="compact" hierarchy="secondary" onClick={() => go("decide")}>

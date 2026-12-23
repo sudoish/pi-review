@@ -24,32 +24,67 @@ export async function ran(
 	command: string | readonly string[],
 	options: { readonly cwd?: string; readonly timeout: number },
 	context: Context,
-): Promise<{ readonly exit: number; readonly text: string }> {
+): Promise<{ readonly exit: number; readonly text: string; readonly cut: boolean }> {
 	let text = "";
+	let cut = false;
 	const answer = await env.exec(
 		command,
 		{
 			...options,
 			onOutput: (chunk) => {
-				text = (text + chunk).slice(-HELD_MAX);
+				text += chunk;
+				if (text.length <= HELD_MAX) return;
+				text = text.slice(-HELD_MAX / 2);
+				cut = true;
 			},
 		},
 		context,
 	);
-	if (answer.ok) return { exit: answer.value.exitCode, text };
+	if (answer.ok) return { exit: answer.value.exitCode, text, cut };
 	context.abortSignal?.throwIfAborted();
-	if (answer.error.code === "timeout") return { exit: -1, text };
-	if (answer.error.code === "spawn_error") return { exit: 127, text: answer.error.message };
+	if (answer.error.code === "timeout") return { exit: -1, text, cut };
+	if (answer.error.code === "spawn_error") return { exit: 127, text: answer.error.message, cut };
 	throw invalid("args", `review: the command couldn't run: ${answer.error.message}`);
 }
 
 export async function git(env: Env, cwd: string, args: readonly string[], context: Context): Promise<string> {
 	const hardened = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotepath=off"];
-	const plain = ["-c", "diff.external=", "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false"];
+	const plain = [
+		"-c",
+		"color.ui=false",
+		"-c",
+		"diff.external=",
+		"-c",
+		"diff.noprefix=false",
+		"-c",
+		"diff.mnemonicPrefix=false",
+	];
 	const answer = await ran(env, ["git", ...hardened, ...plain, ...args], { cwd, timeout: 120_000 }, context);
 	if (answer.exit !== 0) throw invalid("args", `review: git ${args[0]} in ${cwd} failed: ${answer.text.trim()}`);
+	if (answer.cut) throw invalid("args", `review: git ${args[0]} in ${cwd} answered more than can be read`);
 	return answer.text;
 }
+
+/**
+ * `command` for bash as evidence wants it: a failure anywhere in a pipe is its failure (`npm test | tail`), and it sees
+ * no variable that is named like a secret, as what it runs and prints is somebody's change.
+ */
+export const forEvidence = (command: string): readonly string[] => [
+	"bash",
+	"-c",
+	`for name in $(compgen -e | grep -Ei '${SECRET_NAMES}'); do unset "$name"; done; unset name; set -o pipefail\n${command}`,
+];
+const SECRET_NAMES = "(^|_)(key|token|secret|password|passwd|credentials?|auth|pat)(_|$)|apikey|(^|_)private_";
+
+/** `text` without what looks like a key, wherever a command found one. */
+export const withoutSecrets = (text: string): string =>
+	text
+		.replace(/\b(?:sk|pk|rk)-[A-Za-z0-9_-]{20,}|\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_\w{20,}/g, "[secret]")
+		.replace(
+			/\bAKIA[A-Z0-9]{16}\b|\bxox[abprs]-[A-Za-z0-9-]{10,}|\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}/g,
+			"[secret]",
+		)
+		.replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, "[secret]");
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: terminal colors and moves are control characters.
 const ESCAPES = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|[@-Z\\-_])/g;

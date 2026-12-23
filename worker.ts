@@ -41,11 +41,10 @@ import {
 	ReviewId,
 	ReviewKind,
 	StakesRow,
-	wordsOf,
 } from "./contract.ts";
 import { INSTRUCTIONS } from "./instructions.ts";
-import { type Env, git, output, pictureType, ran, written } from "./machine.ts";
-import { filesOf } from "./patch.ts";
+import { type Env, forEvidence, git, output, pictureType, ran, withoutSecrets, written } from "./machine.ts";
+import { changesOf, hunksOf } from "./patch.ts";
 import { reviewFile } from "./turn-files.ts";
 
 const REVIEW_FROM = `\`review\` from ${agentTool(Workspace.name, "things")} or make's answer`;
@@ -124,11 +123,7 @@ async function turnOf(
 	// Unknown counts as a fork: its code runs only once a person says so.
 	const at = (await git(env, worktree, ["rev-parse", "HEAD"], context)).trim();
 	if (at !== head) throw refused(`${worktree} is at ${at.slice(0, 9)}, not at the head ${head.slice(0, 9)}`);
-	const diff = await git(env, worktree, ["diff", "--no-ext-diff", "-M", `${mergeBase}..${head}`], context);
-	const files = filesOf(diff).map(({ patch, ...file }) => {
-		const kept = patch.length <= PATCH_MAX ? patch : "";
-		return { ...file, patch: kept, bare: kept === "" && file.status !== "renamed" };
-	});
+	const files = await filesAt(env, worktree, `${mergeBase}..${head}`, context);
 	if (files.length === 0) throw refused("its diff is empty");
 	const pr: PullRequest = {
 		repo,
@@ -145,6 +140,39 @@ async function turnOf(
 		worktree,
 	};
 	return { pr, files };
+}
+
+/** How many files' lines are kept, the smallest first: past it a review names a file without showing it. */
+const PATCHES = 400;
+const AT_ONCE = 8;
+
+/** The files changed over `range`, each with its hunks where they aren't too many. */
+async function filesAt(
+	env: Env,
+	worktree: string,
+	range: string,
+	context: Context,
+): Promise<(FileRow & { patch: string })[]> {
+	const diff = (...args: string[]) => git(env, worktree, ["diff", "--no-ext-diff", "-M", ...args], context);
+	const changes = changesOf(await diff("--name-status", "-z", range), await diff("--numstat", "-z", range));
+	const size = ({ additions, deletions }: { additions: number; deletions: number }) => additions + deletions;
+	const worth = changes
+		.filter((each) => !each.binary && size(each) > 0 && size(each) < PATCH_MAX / 10)
+		.sort((a, b) => size(a) - size(b))
+		.slice(0, PATCHES);
+	const patches = new Map<string, string>();
+	for (let at = 0; at < worth.length; at += AT_ONCE)
+		await Promise.all(
+			worth.slice(at, at + AT_ONCE).map(async ({ path, from }) => {
+				const names = from === undefined ? [path] : [from, path];
+				const patch = hunksOf(await diff(range, "--", ...names.map((name) => `:(literal,top)${name}`)));
+				if (patch.length <= PATCH_MAX) patches.set(path, patch);
+			}),
+		);
+	return changes.map(({ binary: _, ...file }) => {
+		const patch = patches.get(file.path) ?? "";
+		return { ...file, patch, bare: patch === "" && !(file.status === "renamed" && size(file) === 0) };
+	});
 }
 
 type Live = { readonly headRefOid: string; readonly isCrossRepository: boolean; readonly state: string };
@@ -169,7 +197,9 @@ function prove() {
 		description:
 			"Runs `command` in a checkout and records it as evidence: the command, exit code, time and output, and the " +
 			"commit it ran at, which it reads itself (the head, or the merge base for how it was before). A person reads " +
-			`exactly this, so run what shows the behaviour, not only a build. Answers \`{ evidence, at, exit, output }\` (${REVIEW_FROM}).`,
+			`exactly this, so run what shows the behaviour, not only a build. It runs in bash with pipefail and without variables named like " +
+			"secrets; an install that needs one goes through your own bash. Files changed or left in the checkout mark this and " +
+			"later runs as edited, so keep your scripts outside it. Answers \`{ evidence, at, exit, output }\` (${REVIEW_FROM}).`,
 		parameters: obj({
 			review: ReviewId,
 			title: described(str({ min: 1, max: 200 }), "What this tries, in a few words: 'Retry after a 429'."),
@@ -192,16 +222,25 @@ function prove() {
 			if (pr.fork && !mayRun)
 				throw refused("this is a fork: its code runs only once the person presses Allow running it on the review");
 			const folder = cwd ?? pr.worktree;
-			const commit = (await git(env, folder, ["rev-parse", "HEAD"], context)).trim();
+			const commitNow = async () => (await git(env, folder, ["rev-parse", "HEAD"], context)).trim();
+			// Tracked files changed and files git doesn't know nor ignore: either could be what ran.
+			const changesNow = () => git(env, folder, ["status", "--porcelain"], context);
+			const commit = await commitNow();
 			const at = commit === pr.head ? "head" : commit === pr.mergeBase ? "base" : undefined;
 			if (at === undefined)
 				throw refused(
 					`${folder} is at ${commit.slice(0, 9)}: evidence is of the head ${pr.head.slice(0, 9)} or the merge base ${pr.mergeBase.slice(0, 9)}`,
 				);
-			const edited = (await git(env, folder, ["status", "--porcelain", "--untracked-files=no"], context)) !== "";
+			const before = await changesNow();
 			const started = performance.now();
-			const answer = await ran(env, command, { cwd: folder, timeout: minutes * MINUTE }, context);
-			const { text, lines } = output(answer.text, OUTPUT_MAX);
+			const answer = await ran(env, forEvidence(command), { cwd: folder, timeout: minutes * MINUTE }, context);
+			const ms = Math.round(performance.now() - started);
+			if ((await commitNow()) !== commit)
+				throw refused(
+					"the command moved the checkout to another commit, so it isn't recorded: use a worktree for each",
+				);
+			const edited = before !== "" || (await changesNow()) !== "";
+			const { text, lines } = output(withoutSecrets(answer.text), OUTPUT_MAX);
 			const evidence = {
 				kind: "run" as const,
 				title,
@@ -209,7 +248,7 @@ function prove() {
 				when: epochNow(),
 				command,
 				exit: answer.exit,
-				ms: Math.round(performance.now() - started),
+				ms,
 				edited,
 				lines,
 				content: text,
@@ -265,7 +304,7 @@ function write() {
 			"Writes parts of a review, each given one replaced whole, the rest left as it is. People watch it fill, so write " +
 			"each part as you have it. Refused, writing nothing, for a claim called proven or failed without evidence and " +
 			"for lines outside the diff. With `phase: ready` it also looks whether the pull request has moved on. Answers " +
-			`\`{ moved }\`: its new head, or an empty text (${REVIEW_FROM}).`,
+			`\`{ moved }\`: its new head, an empty text where it hasn't, "unknown" where GitHub couldn't be asked (${REVIEW_FROM}).`,
 		parameters: obj({ review: ReviewId, ...PARTS }),
 		structuredOutputSchema: obj({ moved: str() }),
 		execute: async ({ review, ...parts }, api, context) => {
@@ -273,19 +312,14 @@ function write() {
 				async (ctx) => (await getThingWith(ReviewKind, review, "write", ctx)).data.value.pr,
 				context,
 			);
-			const live =
-				parts.phase === "ready" && api.env !== undefined
-					? await onGitHub(api.env, pr.repo, pr.number, context)
-					: undefined;
-			const moved = live !== undefined && live.headRefOid !== pr.head ? live.headRefOid : "";
+			const asks = parts.phase === "ready";
+			const live = asks && api.env !== undefined ? await onGitHub(api.env, pr.repo, pr.number, context) : undefined;
+			const then = asks ? { headThen: live?.headRefOid ?? "" } : {};
 			await chord(
-				async (ctx) =>
-					(await getThingWith(ReviewKind, review, "write", ctx)).put(
-						{ ...parts, ...(moved === "" ? {} : { movedTo: moved }) },
-						ctx,
-					),
+				async (ctx) => (await getThingWith(ReviewKind, review, "write", ctx)).put({ ...parts, ...then }, ctx),
 				context,
 			);
+			const moved = !asks ? "" : live === undefined ? "unknown" : live.headRefOid === pr.head ? "" : live.headRefOid;
 			return answered({ moved });
 		},
 	});
@@ -324,17 +358,14 @@ function exportPicked() {
 				return { data: now.data.value, people: now.people.value };
 			}, context);
 			if (people.decision === null) throw refused("nobody decided on it yet");
-			const chosen = new Set(people.decision.findings);
-			const findings = (data.parts.findings ?? []).filter(({ n }) => chosen.has(n));
-			const comments = findings.map((finding) => {
-				const { n, path, line, startLine, side } = finding;
-				return {
-					finding: n,
-					...(path === undefined ? {} : { path, line, side: side === "old" ? "LEFT" : "RIGHT" }),
-					...(startLine === undefined ? {} : { start_line: startLine }),
-					body: wordsOf(finding, people),
-				};
-			});
+			// As they were when the person decided, whatever was written since.
+			const { findings } = people.decision;
+			const comments = findings.map(({ n, path, line, startLine, side, words }) => ({
+				finding: n,
+				...(path === undefined ? {} : { path, line, side: side === "old" ? "LEFT" : "RIGHT" }),
+				...(startLine === undefined ? {} : { start_line: startLine }),
+				body: words,
+			}));
 			const { turn } = data.pr;
 			const json = `${JSON.stringify({ comments }, null, 2)}\n`;
 			written(await env.writeFile(`${turn}/comments.json`, json, context), "write comments.json");
@@ -342,7 +373,7 @@ function exportPicked() {
 			return answered({
 				turn,
 				findings: findings.map(({ n }) => n),
-				person: findings.filter(({ n }) => people.wording[String(n)] !== undefined).map(({ n }) => n),
+				person: findings.filter(({ mine }) => mine).map(({ n }) => n),
 			});
 		},
 	});

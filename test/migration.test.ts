@@ -1,0 +1,91 @@
+// A review stored by version 1, opened by the code now.
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { it } from "node:test";
+import {
+	BACKGROUND_CONTEXT as context,
+	createHost,
+	defineFacet,
+	type Facet,
+	type Host,
+	type JsonValue,
+	method,
+	obj,
+	openStore,
+	type PiRoamPrincipal,
+	Server,
+	sqliteBackend,
+	unknown,
+} from "@earendil-works/pi-roam/v1";
+import { callerKey, openNodeSqliteDatabase } from "@earendil-works/pi-roam/v1/server";
+import { ids } from "@earendil-works/pi-roam/v1/testing";
+import { ReviewKind } from "../contract.ts";
+import { reviewPlugin } from "../plugin.ts";
+import { ReviewStore, ReviewsV1, serveStore } from "../store.ts";
+import { INPUT, PARTS } from "./example.ts";
+
+const OldStore = reviewPlugin.local("store", {
+	version: 1,
+	params: {},
+	members: { put: method(obj({ data: unknown(), people: unknown() })) },
+});
+const review = ids.thing("r1", ReviewKind);
+const oldFacet = defineFacet((host) => {
+	host.serve(OldStore, (_params, self) => {
+		const rows = self.table(ReviewsV1);
+		return {
+			put: ({ data, people }, ctx) =>
+				self.tx(async (tx) => {
+					tx.put(rows, { review, data: data as JsonValue, people: people as JsonValue });
+					return null;
+				}, ctx),
+		};
+	});
+});
+
+it("reads a review version 1 wrote, and asks for its decision again", async () => {
+	const folder = await mkdtemp(join(tmpdir(), "pi-review-store-"));
+	const path = join(folder, "store.db");
+	const files = INPUT.files.map(({ patch: _, ...file }) => file);
+	const stakes = { level: "low", lines: 9, reasons: [] };
+	const moved = "c".repeat(40);
+	const data = { pr: INPUT.pr, files, stakes, evidence: [], parts: { ...PARTS, movedTo: moved } };
+	const decision = { verdict: "approve", note: "", findings: [1], by: "Ann", at: 1 };
+	const people = { picks: { "1": false }, wording: { "2": "Mine" }, read: {}, mayRun: false, decision };
+	try {
+		await on(path, oldFacet, async (host) => {
+			await (await host.get(OldStore, {}, context)).put({ data, people }, context);
+		});
+		await on(
+			path,
+			defineFacet((host) => serveStore(host)),
+			async (host) => {
+				const page = await (await host.get(ReviewStore, {}, context)).rows.one.page({ review }, 1, context);
+				assert.deepEqual(page.items[0]?.data.parts, { ...PARTS, headThen: moved });
+				assert.deepEqual(page.items[0]?.people, { ...people, decision: null });
+			},
+		);
+	} finally {
+		await rm(folder, { recursive: true, force: true });
+	}
+});
+
+async function on(path: string, facet: Facet<PiRoamPrincipal>, work: (host: Host<PiRoamPrincipal>) => Promise<void>) {
+	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
+	const host = createHost<PiRoamPrincipal>({
+		address: Server(),
+		principal: { kind: "server" },
+		principalKey: callerKey,
+		store,
+		onError: (error) => assert.fail(error.kind),
+	});
+	try {
+		await host.load([{ name: "review", facet }], context);
+		await work(host);
+	} finally {
+		await host.close(context);
+		await store.close(context);
+	}
+}

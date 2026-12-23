@@ -20,7 +20,7 @@ may raise them with a reason; it can't lower them.
 | The page says | When |
 | --- | --- |
 | **Read the code** | High stakes, a claim that failed, nothing proven by running it, or an approach that looks wrong |
-| **Read the marked steps** | Medium stakes, a claim that wasn't run, concerns about the approach, a description that doesn't match, or a blocking finding |
+| **Read the marked steps** | Any doubt the review itself has: medium stakes, a claim that wasn't run, concerns about the approach, a description that doesn't match, something to fix, hard to undo, or a step marked to read closely |
 | **The findings are enough** | None of those: low stakes, and everything held when it was run |
 
 The walkthrough opens by the same answer: every step, the marked ones, or none.
@@ -40,9 +40,13 @@ reviews made after you save:
 
 ## What you can rely on
 
-- A command under a claim is what ran: the plugin runs it, and records the output, the exit code, the time and the commit it
-  ran at. It refuses a checkout at another commit and says when files in it were edited. A screenshot's commit and what a
-  result means are the agent's word.
+- A command under a claim is what ran: the plugin runs it, and records the output, the exit code, the time and the commit
+  the checkout was at before and after. A failure inside a pipe counts, and it says when files weren't as committed. It is
+  no proof against a command built to deceive (one that switches commits and back), so read the command too.
+- A screenshot's commit, and what a result means, are the agent's word.
+- Commands run without variables named like secrets, and what looks like a key is cut from their output. Files with secrets
+  in them are still readable to them.
+- What goes to GitHub is each finding as you saw it when you decided, whatever the agent writes after.
 - A claim can't be called proven without evidence at the reviewed commit, and a finding can't point outside the diff.
 - What wasn't run says so, and so does what the agent only inferred.
 - Your words for a comment are kept beside the agent's, never over them.

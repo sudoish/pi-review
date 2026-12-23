@@ -26,6 +26,8 @@ const STATE = {
 } as const;
 /** The last lines of an output that show before the rest is asked for. */
 const TAIL = 12;
+/** What makes a command answer success whatever happened. */
+const MASKS = /\|\|\s*(?:true|:|echo|exit 0)|;\s*(?:true|exit 0)\s*$|set \+o pipefail/;
 
 export function Proof({
 	data,
@@ -46,7 +48,14 @@ export function Proof({
 	return (
 		<>
 			<p className={styles.quiet}>
-				{claims.length === 0 ? t("noClaims") : t("proofLead", data.pr.head.slice(0, 9))}
+				{claims.length === 0
+					? t("noClaims")
+					: t(
+							"proofLead",
+							claims.filter(({ state }) => state === "proven" || state === "failed").length,
+							claims.length,
+							data.pr.head.slice(0, 9),
+						)}
 			</p>
 			<ul className={styles.list}>
 				{claims.map(({ id, claim, state, evidence, note }) => {
@@ -71,7 +80,11 @@ export function Proof({
 						>
 							{note === undefined ? null : <p className={styles.prose}>{note}</p>}
 							{evidence.length === 0 && note !== undefined ? null : (
-								<Recorded evidence={evidence.flatMap((each) => byId.get(each) ?? [])} read={read} />
+								<Recorded
+									failed={state === "failed"}
+									evidence={evidence.flatMap((each) => byId.get(each) ?? [])}
+									read={read}
+								/>
 							)}
 						</Fold>
 					);
@@ -93,7 +106,16 @@ export function Proof({
 }
 
 /** Evidence, what ran before the change first. */
-export function Recorded({ evidence, read }: { readonly evidence: readonly Evidence[]; readonly read: Read }) {
+function Recorded({
+	evidence,
+	read,
+	failed = false,
+}: {
+	readonly evidence: readonly Evidence[];
+	readonly read: Read;
+	/** Its claim failed: a command that failed is then what shows it, not what was expected. */
+	readonly failed?: boolean;
+}) {
 	const { t } = useMessages(messages);
 	if (evidence.length === 0) return <p className={styles.quiet}>{t("noEvidence")}</p>;
 	const ordered = [...evidence.filter(({ at }) => at === "base"), ...evidence.filter(({ at }) => at === "head")];
@@ -101,7 +123,7 @@ export function Recorded({ evidence, read }: { readonly evidence: readonly Evide
 	return (
 		<div className={styles.records} data-pair={(both && ordered.length === 2) || undefined}>
 			{ordered.map((each) => (
-				<Record evidence={each} key={each.id} read={read} when={both ? each.at : undefined} />
+				<Record failed={failed} evidence={each} key={each.id} read={read} when={both ? each.at : undefined} />
 			))}
 		</div>
 	);
@@ -111,8 +133,10 @@ function Record({
 	evidence,
 	read,
 	when,
+	failed,
 }: {
 	readonly evidence: Evidence;
+	readonly failed: boolean;
 	readonly read: Read;
 	/** Said first where there is both a before and an after. */
 	readonly when: Evidence["at"] | undefined;
@@ -127,6 +151,7 @@ function Record({
 		...(at === "base" && when === undefined ? [t("atBase")] : []),
 		...(exit === undefined ? [] : [t("exit", exit), t("seconds", (ms / 1000).toFixed(ms < 10_000 ? 1 : 0))]),
 		...(edited ? [t("edited")] : []),
+		...(command !== undefined && MASKS.test(command) ? [t("masked")] : []),
 	];
 	return (
 		<figure className={styles.record} data-at={at}>
@@ -152,7 +177,7 @@ function Record({
 				<p className={styles.quiet}>{t("noOutput")}</p>
 			) : (
 				<>
-					<pre className={styles.output} data-failed={(exit !== 0 && at === "head") || undefined}>
+					<pre className={styles.output} data-failed={(failed && exit !== 0 && at === "head") || undefined}>
 						<code>{shown.join("\n")}</code>
 					</pre>
 					{all.length <= TAIL ? null : (
@@ -162,7 +187,11 @@ function Record({
 							hierarchy="tertiary"
 							onClick={() => setWhole(!whole)}
 						>
-							{whole ? t("lastOutput") : t("allOutput", Math.max(lines, all.length))}
+							{whole
+								? t("lastOutput")
+								: lines > all.length
+									? t("keptOutput", all.length, lines)
+									: t("allOutput", all.length)}
 						</Button>
 					)}
 				</>

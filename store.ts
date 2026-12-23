@@ -5,9 +5,11 @@
 import {
 	bool,
 	eq,
+	evolveTable,
 	type FacetHost,
 	int,
 	invalid,
+	type JsonValue,
 	json,
 	method,
 	nullable,
@@ -21,6 +23,7 @@ import {
 import {
 	Decision,
 	type Evidence,
+	type Finding,
 	NewEvidence,
 	PATCHES_MAX,
 	Parts,
@@ -33,6 +36,7 @@ import {
 import { hasLine, type Row as PatchRow, rowsOf } from "./patch.ts";
 import { reviewPlugin } from "./plugin.ts";
 import { readingOf } from "./reading.ts";
+import { DATA_V1, PEOPLE_V1 } from "./stored-v1.ts";
 
 const NOBODY_YET: People = { picks: {}, wording: {}, read: {}, mayRun: false, decision: null };
 const EVIDENCE_COUNT_MAX = 80;
@@ -62,11 +66,29 @@ export const ReviewStore = reviewPlugin.local("store", {
 	},
 });
 
-const Reviews = reviewPlugin.table("reviews", {
+/** Version 1, the history's base. */
+export const ReviewsV1 = reviewPlugin.table("reviews", {
 	version: 1,
-	columns: { review: ReviewId, data: json(ReviewData, { version: 1 }), people: json(People, { version: 1 }) },
+	columns: { review: ReviewId, data: json(DATA_V1, { version: 1 }), people: json(PEOPLE_V1, { version: 1 }) },
 	key: ["review"],
 });
+/** Version 2: a decision keeps the findings as they were decided on, not only their numbers. */
+const Reviews = evolveTable(ReviewsV1, (t) =>
+	t
+		.json("data", json(ReviewData, { version: 2, migrate: dataOfV1 }))
+		.json("people", json(People, { version: 2, migrate: peopleOfV1 })),
+);
+
+function dataOfV1(old: JsonValue): ReviewData {
+	const { parts, ...data } = old as unknown as ReviewData & { parts: Parts & { movedTo?: string } };
+	const { movedTo, ...kept } = parts;
+	return { ...data, parts: movedTo === undefined ? kept : { ...kept, headThen: movedTo } };
+}
+
+/** A decision of version 1 has no words to post: it is asked for again. */
+function peopleOfV1(old: JsonValue): People {
+	return { ...(old as unknown as People), decision: null };
+}
 /** Written once with the review, never changed. */
 const Patches = reviewPlugin.table("patches", {
 	version: 1,
@@ -129,7 +151,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					}
 					const problems = problemsOf(next, row.data, rows, parts);
 					if (problems.length > 0) throw refused(`nothing was written:\n- ${problems.join("\n- ")}`);
-					tx.update(reviews, { review }, { data: { ...row.data, parts: next } });
+					// What a person did to finding 1 isn't about another finding that is called 1 now.
+					const people = parts.findings === undefined ? row.people : keptFor(row.people, row.data, parts.findings);
+					tx.update(reviews, { review }, { data: { ...row.data, parts: next }, people });
 					return null;
 				}, ctx),
 			record: ({ review, evidence: { content, ...given } }, ctx) =>
@@ -157,8 +181,13 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					}
 					if (tick !== undefined) people.read = { ...people.read, [tick.step]: tick.read };
 					if (mayRun !== undefined) people.mayRun = mayRun;
-					if (decision !== undefined) people.decision = decision;
-					tx.update(reviews, { review }, { people });
+					if (decision === undefined) tx.update(reviews, { review }, { people });
+					else {
+						people.decision = decision;
+						// The draft on GitHub, if any, is of the decision before.
+						const { draft: _, ...parts } = row.data.parts;
+						tx.update(reviews, { review }, { people, data: { ...row.data, parts } });
+					}
 					return null;
 				}, ctx),
 			patch: ({ review, path }, ctx) =>
@@ -178,6 +207,18 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				}, ctx),
 		};
 	});
+}
+
+/** `people` without what they did to findings that are now about something else. */
+function keptFor(people: People, before: ReviewData, now: readonly Finding[]): People {
+	const was = new Map((before.parts.findings ?? []).map((each) => [each.n, each]));
+	const same = (n: string) => {
+		const [old, next] = [was.get(Number(n)), now.find((each) => String(each.n) === n)];
+		return old !== undefined && next !== undefined && old.title === next.title && old.path === next.path;
+	};
+	const kept = <T>(all: Readonly<Record<string, T>>) =>
+		Object.fromEntries(Object.entries(all).filter(([n]) => same(n)));
+	return { ...people, picks: kept(people.picks), wording: kept(people.wording) };
 }
 
 /** What doesn't hold in the parts being written (`given`): claims without evidence, places outside the diff. */
@@ -202,7 +243,8 @@ function problemsOf(
 		const seen = ids.map((each) => evidence.get(each)).filter((each) => each?.at === "head");
 		if ((state === "proven" || state === "failed") && seen.length === 0)
 			problems.push(`claim ${id} is ${state} without evidence recorded at the head: prove it, or call it unproven`);
-		if (state === "proven" && seen.length > 0 && seen.every((each) => each?.kind === "run" && each.exit !== 0))
+		const runs = seen.filter((each) => each?.kind === "run");
+		if (state === "proven" && runs.length > 0 && runs.every((each) => each?.exit !== 0))
 			problems.push(`claim ${id} is proven, but every command behind it at the head failed`);
 		if (state === "unproven" && note === undefined) problems.push(`claim ${id} is unproven: say why in its note`);
 	}
@@ -234,7 +276,7 @@ function problemsOf(
 		"findings",
 		(given.findings ?? []).map(({ n }) => n),
 	);
-	if (given.phase === "ready") {
+	if (next.phase === "ready") {
 		const missing = (["brief", "claims", "path", "risk", "steps", "findings", "proposal"] as const).filter(
 			(part) => next[part] === undefined,
 		);

@@ -3,7 +3,7 @@
 
 import { Button, Checkbox, TextArea } from "@earendil-works/elanor-react";
 import { CheckIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { type Finding, isPicked, type People, type ReviewData, wordsOf } from "./contract.ts";
 import { Diff } from "./diff.tsx";
 import { NotYet } from "./judgment.tsx";
@@ -26,16 +26,16 @@ export function Findings({
 	people,
 	read,
 	acts,
-	editing,
-	setEditing,
+	drafts,
+	setDraft,
 }: {
 	readonly data: ReviewData;
 	readonly people: People;
 	readonly read: Read;
 	readonly acts: FindingActs | undefined;
-	/** The finding being reworded. */
-	readonly editing: number | undefined;
-	readonly setEditing: (finding: number | undefined) => void;
+	/** Words being written, by finding: kept here until saved, whatever else is opened. */
+	readonly drafts: Readonly<Record<string, string>>;
+	readonly setDraft: (finding: number, words: string | undefined) => void;
 }) {
 	const { t } = useMessages(messages);
 	const { findings, checked } = data.parts;
@@ -47,12 +47,12 @@ export function Findings({
 				{findings.map((finding) => (
 					<OneFinding
 						acts={acts}
-						editing={editing === finding.n}
+						draft={drafts[String(finding.n)]}
 						finding={finding}
 						key={finding.n}
 						people={people}
 						read={read}
-						setEditing={setEditing}
+						setDraft={setDraft}
 					/>
 				))}
 			</ol>
@@ -71,15 +71,15 @@ function OneFinding({
 	people,
 	read,
 	acts,
-	editing,
-	setEditing,
+	draft,
+	setDraft,
 }: {
 	readonly finding: Finding;
 	readonly people: People;
 	readonly read: Read;
 	readonly acts: FindingActs | undefined;
-	readonly editing: boolean;
-	readonly setEditing: (finding: number | undefined) => void;
+	readonly draft: string | undefined;
+	readonly setDraft: (finding: number, words: string | undefined) => void;
 }) {
 	const { t } = useMessages(messages);
 	const { n, severity, title, detail, path, line, startLine, side = "new" } = finding;
@@ -127,14 +127,15 @@ function OneFinding({
 					)}
 				</div>
 			)}
-			{editing && acts !== undefined ? (
+			{draft !== undefined && acts !== undefined ? (
 				<Reword
-					onCancel={() => setEditing(undefined)}
+					onCancel={() => setDraft(n, undefined)}
+					onChange={(words) => setDraft(n, words)}
 					onSave={(words) => {
 						acts.word(n, words === finding.comment ? null : words);
-						setEditing(undefined);
+						setDraft(n, undefined);
 					}}
-					words={wordsOf(finding, people)}
+					words={draft}
 				/>
 			) : (
 				<div className={styles.toAuthor}>
@@ -145,7 +146,11 @@ function OneFinding({
 					<p className={styles.comment}>{wordsOf(finding, people)}</p>
 					{acts === undefined ? null : (
 						<p className={styles.actions}>
-							<Button density="compact" hierarchy="tertiary" onClick={() => setEditing(n)}>
+							<Button
+								density="compact"
+								hierarchy="tertiary"
+								onClick={() => setDraft(n, wordsOf(finding, people))}
+							>
 								{t("reword")}
 							</Button>
 							{mine ? (
@@ -162,16 +167,17 @@ function OneFinding({
 }
 
 function Reword({
-	words,
+	words: draft,
+	onChange,
 	onSave,
 	onCancel,
 }: {
 	readonly words: string;
+	readonly onChange: (words: string) => void;
 	readonly onSave: (words: string) => void;
 	readonly onCancel: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const [draft, setDraft] = useState(words);
 	return (
 		<div className={styles.toAuthor}>
 			<TextArea
@@ -182,7 +188,7 @@ function Reword({
 					event.preventDefault();
 					onSave(draft.trim());
 				}}
-				onValueChange={(now: string) => setDraft(now)}
+				onValueChange={(now: string) => onChange(now)}
 				value={draft}
 			/>
 			<p className={styles.actions}>

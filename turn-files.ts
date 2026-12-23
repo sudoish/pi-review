@@ -1,6 +1,6 @@
 // The turn's `review.md`, in the form the meta repo's `templates/review.md` has: its record of the review.
 
-import { isPicked, type People, type ReviewData } from "./contract.ts";
+import type { People, ReviewData } from "./contract.ts";
 
 const VERDICTS = {
 	approve: "looks-good",
@@ -18,7 +18,7 @@ export function reviewFile({ pr, stakes, evidence, parts }: ReviewData, people: 
 	);
 	const findings = (parts.findings ?? []).map(
 		(each) =>
-			`${each.n}. [${each.severity}] ${each.path === undefined ? "the whole change" : `${each.path}:${each.line}`} - ${each.title}${isPicked(each, people) ? "" : " (left out)"}`,
+			`${each.n}. [${each.severity}] ${each.path === undefined ? "the whole change" : `${each.path}:${each.line}`} - ${each.title}${people.decision?.findings.some(({ n }) => n === each.n) ? "" : " (left out)"}`,
 	);
 	const runs = evidence.flatMap(({ id, command, exit, at }) =>
 		command === undefined ? [] : [`- ${id} at ${at}, exit ${exit}: \`${command.split("\n")[0]}\``],

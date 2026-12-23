@@ -130,6 +130,16 @@ async function run(engine) {
 		await check("the settings have no mistakes", ({ problems }) => problems === "");
 	} else await page.getByRole("button", { name: "Request changes" }).last().click();
 
+	await page.getByRole("button", { name: "Reword" }).first().click();
+	await page.getByLabel("To the author").first().fill("In my own words");
+	await check("words not saved hold the decision", ({ text }) =>
+		text.includes("Save or cancel your words on finding 1"),
+	);
+	await page.getByRole("button", { name: "Save", exact: true }).first().click();
+	await check(
+		"saved, they are what goes",
+		({ text }) => text.includes("In my own words") && !text.includes("Save or cancel"),
+	);
 	await page.getByLabel("Note to the agent").fill("Thank her first");
 	await page.getByRole("button", { name: "Draft on GitHub" }).click();
 	await check("the decision shows", ({ text }) => text.includes("decided: Request changes"));

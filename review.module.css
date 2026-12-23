@@ -697,6 +697,14 @@
 	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
 }
 
+/* A phone's panes reach the edges of the screen. */
+@media (width < 48rem) {
+	.view {
+		padding-inline: var(--semantic-dimension-space-padding-x-large);
+		box-sizing: border-box;
+	}
+}
+
 /* A narrow pane: names above what they name, a row's state below its title. */
 @container review (inline-size < 34rem) {
 	.risk,

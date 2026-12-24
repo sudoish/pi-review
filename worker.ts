@@ -43,6 +43,7 @@ import {
 	ReviewKind,
 	StakesRow,
 } from "./contract.ts";
+import type { Diagram } from "./diagram/shape.ts";
 import { INSTRUCTIONS } from "./instructions.ts";
 import { type Env, forEvidence, git, output, pictureType, ran, withoutSecrets, written } from "./machine.ts";
 import { changesOf, hunksOf } from "./patch.ts";
@@ -318,10 +319,11 @@ function write() {
 			const long = tooLong(parts);
 			if (long.length > 0)
 				throw refused(`too long, so nothing was written. Say it shorter:\n- ${long.join("\n- ")}`);
-			const pr = await chord(
-				async (ctx) => (await getThingWith(ReviewKind, review, "write", ctx)).data.value.pr,
+			const { pr, files } = await chord(
+				async (ctx) => (await getThingWith(ReviewKind, review, "write", ctx)).data.value,
 				context,
 			);
+			if (parts.diagram !== undefined) await sourcesExist(machineOf(api), pr, files, parts.diagram, context);
 			const asks = parts.phase === "ready";
 			const live = asks && api.env !== undefined ? await onGitHub(api.env, pr.repo, pr.number, context) : undefined;
 			const then = asks ? { headThen: live?.headRefOid ?? "" } : {};
@@ -333,6 +335,25 @@ function write() {
 			return answered({ moved });
 		},
 	});
+}
+
+/** Refuses a diagram that names a file which is neither in the diff nor at the head. */
+async function sourcesExist(
+	env: Env,
+	pr: PullRequest,
+	files: readonly FileRow[],
+	{ components }: Diagram,
+	context: Context,
+): Promise<void> {
+	const changed = new Set(files.map(({ path }) => path));
+	const named = components.flatMap(({ sources }) => sources.map(({ path }) => path));
+	const others = [...new Set(named)].filter((path) => !changed.has(path));
+	if (others.length === 0) return;
+	const at = others.map((path) => `:(literal,top)${path}`);
+	const there = await git(env, pr.worktree, ["ls-tree", "-r", "-z", "--name-only", pr.head, "--", ...at], context);
+	const known = new Set(there.split("\0"));
+	const missing = others.filter((path) => !known.has(path));
+	if (missing.length > 0) throw refused(`the diagram names what isn't a file at the head: ${missing.join(", ")}`);
 }
 
 function read() {

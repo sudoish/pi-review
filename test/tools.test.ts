@@ -74,6 +74,7 @@ function prepared({ fork = false } = {}) {
 		}).trim();
 	git("init", "-q", "-b", "main");
 	writeFileSync(join(worktree, "src/sum.sh"), 'echo "$(($1 - $2))"\n');
+	writeFileSync(join(worktree, "src/readme.md"), "Adds.\n");
 	git("add", ".");
 	git("commit", "-qm", "bug");
 	const base = git("rev-parse", "HEAD");
@@ -164,6 +165,25 @@ it("runs no fork's code unless a person allowed it", async () => {
 		return await ${T}prove({ review, title: "x", command: "touch ran" });`);
 	assert.match(text, /this is a fork/);
 	assert.throws(() => readFileSync(join(worktree, "ran")));
+});
+
+it("takes a diagram whose files are there, and none that names one that isn't", async () => {
+	const { turn } = prepared();
+	const text = await script(`
+		const { review } = await ${T}make({ turn: ${JSON.stringify(turn)} });
+		const part = (id, change, path) => ({ id, label: id, role: "service", change, sources: [{ path }] });
+		const draw = (other) => ${T}write({ review, diagram: {
+			components: [part("sum", "changed", "src/sum.sh"), part("other", "context", other)],
+			links: [{ from: "other", to: "sum", label: "adds" }], flows: [] } });
+		await draw("src/readme.md");
+		let refused = "";
+		for (const path of ["src/gone.sh", "src"])
+			try { await draw(path); } catch (error) { refused += error.message; }
+		return { refused, kept: (await ${T}read({ review })).data.parts.diagram.components.length };`);
+	const { refused, kept } = answerOf(text);
+	assert.match(refused, /isn't a file at the head: src\/gone.sh/);
+	assert.match(refused, /isn't a file at the head: src\b/);
+	assert.equal(kept, 2);
 });
 
 it("exports nothing before a person decided", async () => {

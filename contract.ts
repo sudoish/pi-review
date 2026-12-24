@@ -22,6 +22,7 @@ import {
 	str,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
+import { Diagram } from "./diagram/shape.ts";
 import { messages } from "./messages.ts";
 import { reviewPlugin } from "./plugin.ts";
 
@@ -200,6 +201,12 @@ export const PARTS = {
 	phase: opt(described(oneOf("reading", "proving", "judging", "ready"), "Where you are; ready: a person can decide.")),
 	brief: opt(Brief),
 	claims: opt(arr(Claim, { max: 10 })),
+	diagram: opt(
+		described(
+			Diagram,
+			"How the parts it touches fit together; only where several parts interact and seeing it beats two sentences.",
+		),
+	),
 	path: opt(Path),
 	risk: opt(Risk),
 	steps: opt(described(arr(Step, { max: 12 }), "The walkthrough, in the order that explains the change best.")),

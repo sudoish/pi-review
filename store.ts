@@ -34,10 +34,11 @@ import {
 	ReviewInput,
 	StakesRow,
 } from "./contract.ts";
+import { diagramProblems } from "./diagram/shape.ts";
 import { hasLine, type Row as PatchRow, rowsOf } from "./patch.ts";
 import { reviewPlugin } from "./plugin.ts";
 import { readingOf } from "./reading.ts";
-import { DATA_V1, PEOPLE_V1, PEOPLE_V2 } from "./stored.ts";
+import { DATA_V1, DATA_V2, PEOPLE_V1, PEOPLE_V2 } from "./stored.ts";
 
 const NOBODY_YET: People = { picks: {}, wording: {}, read: {}, mayRun: false, own: {}, decision: null };
 const EVIDENCE_COUNT_MAX = 80;
@@ -77,16 +78,25 @@ export const ReviewsV1 = reviewPlugin.table("reviews", {
 /** Version 2: a decision keeps the findings as they were decided on, not only their numbers. */
 const ReviewsV2 = evolveTable(ReviewsV1, (t) =>
 	t
-		.json("data", json(ReviewData, { version: 2, migrate: dataOfV1 }))
+		.json("data", json(DATA_V2, { version: 2, migrate: dataOfV1 }))
 		.json("people", json(PEOPLE_V2, { version: 2, migrate: peopleOfV1 })),
 );
 /** Version 3: a person's own comments. */
-const Reviews = evolveTable(ReviewsV2, (t) => t.json("people", json(People, { version: 3, migrate: peopleOf })));
+export const ReviewsV3 = evolveTable(ReviewsV2, (t) =>
+	t.json("people", json(People, { version: 3, migrate: peopleOf })),
+);
+/** Version 4: a diagram, where the agent draws one. */
+const Reviews = evolveTable(ReviewsV3, (t) => t.json("data", json(ReviewData, { version: 3, migrate: dataOf })));
 
-function dataOfV1(old: JsonValue): ReviewData {
+function dataOfV1(old: JsonValue): JsonValue {
 	const { parts, ...data } = old as unknown as ReviewData & { parts: Parts & { movedTo?: string } };
 	const { movedTo, ...kept } = parts;
-	return { ...data, parts: movedTo === undefined ? kept : { ...kept, headThen: movedTo } };
+	return { ...data, parts: movedTo === undefined ? kept : { ...kept, headThen: movedTo } } as unknown as JsonValue;
+}
+
+/** Version 2 had everything but the diagram, which a review may lack. */
+function dataOf(old: JsonValue, from: number): ReviewData {
+	return (from === 1 ? dataOfV1(old) : old) as unknown as ReviewData;
 }
 
 /** A decision of version 1 has no words to post: it is asked for again. */
@@ -289,6 +299,7 @@ function problemsOf(
 		"findings",
 		(given.findings ?? []).map(({ n }) => n),
 	);
+	if (given.diagram !== undefined) problems.push(...diagramProblems(given.diagram, files));
 	if (next.phase === "ready") {
 		const missing = (["brief", "claims", "path", "risk", "steps", "findings", "proposal"] as const).filter(
 			(part) => next[part] === undefined,

@@ -23,9 +23,26 @@ export const LIMITS = {
 	detail: 220,
 	comment: 320,
 	checked: 160,
+	partLabel: 36,
+	sublabel: 32,
+	linkLabel: 32,
+	partNote: 140,
+	flowName: 40,
+	stepLabel: 32,
+	stepNote: 80,
 } as const;
 /** How many of each. */
-export const MOST = { how: 3, claims: 6, reach: 5, steps: 6, options: 2 } as const;
+export const MOST = {
+	how: 3,
+	claims: 6,
+	reach: 5,
+	steps: 6,
+	options: 2,
+	components: 12,
+	links: 18,
+	flows: 2,
+	flowSteps: 9,
+} as const;
 
 /** What in `parts` is too long, each with its length and its limit. */
 export function tooLong(parts: Parts): string[] {
@@ -37,7 +54,7 @@ export function tooLong(parts: Parts): string[] {
 	const count = (what: string, all: readonly unknown[] | undefined, max: number) => {
 		if (all !== undefined && all.length > max) problems.push(`${what}: ${all.length} of them, at most ${max}`);
 	};
-	const { brief, claims, path, risk, steps, findings, proposal, checked } = parts;
+	const { brief, claims, path, risk, steps, findings, proposal, checked, diagram } = parts;
 	text("brief.change", brief?.change, LIMITS.change);
 	text("brief.why", brief?.why, LIMITS.why);
 	count("brief.how", brief?.how, MOST.how);
@@ -76,5 +93,23 @@ export function tooLong(parts: Parts): string[] {
 	}
 	text("proposal.because", proposal?.because, LIMITS.because);
 	text("checked", checked, LIMITS.checked);
+	count("diagram.components", diagram?.components, MOST.components);
+	for (const { id, label, sublabel, note } of diagram?.components ?? []) {
+		text(`component ${id}'s label`, label, LIMITS.partLabel);
+		text(`component ${id}'s sublabel`, sublabel, LIMITS.sublabel);
+		text(`component ${id}'s note`, note, LIMITS.partNote);
+	}
+	for (const { id, label } of diagram?.boundaries ?? []) text(`boundary ${id}'s label`, label, LIMITS.partLabel);
+	count("diagram.links", diagram?.links, MOST.links);
+	for (const { label } of diagram?.links ?? []) text(`the link '${label}'`, label, LIMITS.linkLabel);
+	count("diagram.flows", diagram?.flows, MOST.flows);
+	for (const { name, steps: walked } of diagram?.flows ?? []) {
+		text(`the flow '${name}'`, name, LIMITS.flowName);
+		count(`the steps of '${name}'`, walked, MOST.flowSteps);
+		for (const { label, note } of walked) {
+			text(`the step '${note}'s label`, label, LIMITS.stepLabel);
+			text(`the step '${note}'`, note, LIMITS.stepNote);
+		}
+	}
 	return problems;
 }

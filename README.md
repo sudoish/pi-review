@@ -35,6 +35,16 @@ reviews made after you save:
 }
 ```
 
+## How it fits
+
+Where several parts interact, the agent draws them: a map of the running parts and what travels between them, and each
+journey the change alters as a sequence. Pick a part for what changed in it, what it talks to, the comments on its lines and
+its code. Drag or the arrow keys move it, `+` `-` `0` zoom and fit, `Ctrl` or `Cmd` and the wheel zoom, and it takes the whole
+window when asked. A change two sentences explain gets none.
+
+The files a part names exist at the reviewed commit, and one called changed names a file of the diff. Whether an arrow is
+true, nothing checks, and the page says so.
+
 ## What you can rely on
 
 - A command under a claim is what ran: the plugin runs it, and records the output, the exit code, the time and the commit
@@ -77,4 +87,4 @@ PI_VIM=~/dev/pi-vim npm run test:browser   # a whole review on a throwaway Pi, i
 ```
 
 `contract.ts` has what a review holds, `stakes.ts` the rules and the reading depth, `worker.ts` the agents' tools,
-`review-view.tsx` the page.
+`review-view.tsx` the page, `diagram/` the drawing.

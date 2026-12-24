@@ -2,6 +2,7 @@
 
 import type { Static } from "@earendil-works/pi-roam/v1";
 import type { Parts, ReviewInput } from "../contract.ts";
+import type { Diagram } from "../diagram/shape.ts";
 
 export const PATCH = `@@ -10,7 +10,12 @@ export class WebhookClient {
  	async send(event: WebhookEvent) {
@@ -42,6 +43,70 @@ export const INPUT: Static<typeof ReviewInput> = {
 			deletions: 0,
 			bare: false,
 			patch: '@@ -3,3 +3,4 @@\n {\n+\t"sleep": "1.0.0",\n \t"a": "1"\n }\n',
+		},
+	],
+};
+
+/** What the change touches, drawn. */
+export const DIAGRAM: Diagram = {
+	components: [
+		{
+			id: "events",
+			label: "Event publisher",
+			role: "service",
+			change: "context",
+			sources: [{ path: "try.ts" }],
+			boundary: "app",
+		},
+		{
+			id: "queue",
+			label: "Delivery queue",
+			sublabel: "Redis list",
+			role: "queue",
+			change: "context",
+			sources: [],
+		},
+		{
+			id: "worker",
+			label: "Delivery worker",
+			role: "worker",
+			change: "context",
+			sources: [{ path: "try.ts", line: 3 }],
+			boundary: "app",
+		},
+		{
+			id: "client",
+			label: "Webhook client",
+			sublabel: "fetch",
+			role: "service",
+			change: "changed",
+			sources: [{ path: "src/webhook-client.ts", line: 10, endLine: 20 }],
+			boundary: "app",
+			note: "Sends again after a 429, waiting twice as long each time, up to five times.",
+		},
+		{ id: "wait", label: "Sleep package", role: "external", change: "added", sources: [{ path: "package.json" }] },
+		{ id: "receiver", label: "Customer's receiver", role: "external", change: "context", sources: [] },
+	],
+	boundaries: [{ id: "app", label: "Hooks service", kind: "process" }],
+	links: [
+		{ from: "events", to: "queue", label: "enqueue event", async: true },
+		{ from: "worker", to: "queue", label: "take next" },
+		{ from: "worker", to: "client", label: "send(event)" },
+		{ from: "client", to: "receiver", label: "POST event" },
+		{ from: "client", to: "wait", label: "sleep(ms)", change: "added" },
+	],
+	flows: [
+		{
+			name: "Deliver while rate limited",
+			steps: [
+				{ from: "events", to: "queue", note: "Something happened." },
+				{ from: "worker", to: "client", note: "One event at a time." },
+				{ from: "client", to: "receiver", note: "The first try." },
+				{ from: "receiver", to: "client", kind: "return", label: "429", note: "Too many at once." },
+				{ from: "client", to: "wait", note: "1, 2, 4, 8 seconds, holding the worker." },
+				{ from: "client", to: "receiver", note: "The same event again." },
+				{ from: "receiver", to: "client", kind: "return", label: "200", note: "It got through." },
+			],
 		},
 	],
 };

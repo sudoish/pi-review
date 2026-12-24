@@ -17,6 +17,14 @@ export const INSTRUCTIONS = [
 		"you couldn't run is unproven, with why. A setup that fails isn't a failed claim.",
 	"Write little. The person should be done before they would have read the diff: every text is one plain sentence, what is " +
 		"too long is refused, and what they need no more than a glance for you leave out. Say what happens, not what the code is.",
+	"diagram, in phase judging, is a map of the running parts the change touches and one hop around them, and up to two " +
+		"journeys as sequences. Draw it where three or more parts interact or the order of calls matters; leave it out for a " +
+		"change two sentences explain, a refactor or a fix in one place. Name a part for its role when the program runs " +
+		"('Webhook client', 'Postgres'), never for a file or folder, and let one stand for many files. Go one hop out from " +
+		"what changed, no further, to who calls it and what it writes to, as context. Say on each link what happens ('POST " +
+		"/comments', 'enqueue'). A journey is one a user or a caller takes and the change alters; give an answer that matters " +
+		"its own return step, as none is made up for you. Draw only calls you followed in the code: the files are checked, the " +
+		"arrows are your word.",
 	"The person decides on the page, which posts to GitHub itself. You then get `<review-decision review verdict findings " +
 		"github url>`: it is done (github is submitted, or draft where they kept it to submit themselves). export for the " +
 		"record, tidy up what you started, and answer in one line. Never post, submit or approve anything on GitHub yourself.",

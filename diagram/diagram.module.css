@@ -1,0 +1,395 @@
+/*
+ * The diagram: a drawing in a frame, its boxes buttons over its lines. What was added, changed and removed has the colors
+ * the diff has; everything else is quiet. Sizes inside the drawing are pixels, as it was measured in them.
+ */
+
+.board {
+	/* As wide as the pane: a map is wider than a line of text. */
+	--wide: min(100cqi - 2 * var(--semantic-dimension-space-gap-medium), 76rem);
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: var(--wide);
+	margin-inline: calc((100% - var(--wide)) / 2);
+}
+
+.drawn {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-block-size: 0;
+}
+
+.tools {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.zoom {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	margin-inline-start: auto;
+}
+
+.frame {
+	position: relative;
+	/* As tall as its drawing at the size it opens at, within reason. */
+	inline-size: 100%;
+	aspect-ratio: calc(var(--drawn-width) + 2 * var(--pad)) / calc(var(--drawn-height) + 2 * var(--pad));
+	min-block-size: min(34rem, (var(--drawn-height) * var(--least) + 2 * var(--pad)) * 1px);
+	max-block-size: min(34rem, (var(--drawn-height) + 2 * var(--pad)) * 1px);
+	overflow: clip;
+	border-radius: var(--semantic-dimension-radius-medium);
+	outline: none;
+	background: var(--semantic-color-background-surface);
+	cursor: grab;
+	touch-action: pan-y;
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+.frame[data-dragging] {
+	cursor: grabbing;
+}
+
+.frame:focus-visible {
+	box-shadow: inset 0 0 0 var(--semantic-dimension-border-width-focus-ring) var(--semantic-color-border-primary);
+}
+
+.drawing {
+	position: absolute;
+	inset: 0 auto auto 0;
+	transform-origin: 0 0;
+	font-size: 11px;
+	line-height: 13px;
+}
+
+.lines {
+	position: absolute;
+	inset: 0;
+	overflow: visible;
+	pointer-events: none;
+}
+
+.boundary {
+	position: absolute;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 10px;
+	box-sizing: border-box;
+	color: var(--semantic-color-text-secondary);
+	font-weight: 600;
+}
+
+.boundary[data-kind="trust"] {
+	border-style: dashed;
+	border-color: var(--semantic-color-border-primary);
+}
+
+.boundary > span {
+	position: absolute;
+	inset: 8px auto auto 12px;
+}
+
+[data-change] {
+	--ink: var(--semantic-color-icon-secondary);
+	--fill: var(--semantic-color-background-canvas);
+	--on-fill: var(--semantic-color-text-primary);
+}
+
+[data-change="added"] {
+	--ink: var(--semantic-color-icon-positive);
+	--fill: var(--semantic-color-background-fill-secondary-positive);
+	--on-fill: var(--semantic-color-text-on-secondary-fill-positive);
+}
+
+[data-change="changed"] {
+	--ink: var(--semantic-color-icon-warning);
+	--fill: var(--semantic-color-background-fill-secondary-warning);
+	--on-fill: var(--semantic-color-text-on-secondary-fill-warning);
+}
+
+[data-change="removed"] {
+	--ink: var(--semantic-color-icon-negative);
+	--fill: var(--semantic-color-background-fill-secondary-negative);
+	--on-fill: var(--semantic-color-text-on-secondary-fill-negative);
+}
+
+.box {
+	position: absolute;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0;
+	padding: 0 9px;
+	border: 1.25px solid var(--ink);
+	border-radius: 8px;
+	box-sizing: border-box;
+	outline: none;
+	background: var(--fill);
+	color: var(--on-fill);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+	transition: opacity 120ms;
+}
+
+.box[data-change="removed"] {
+	border-style: dashed;
+}
+
+.box:hover {
+	border-width: 2px;
+	padding: 0 8.25px;
+}
+
+.box[aria-pressed="true"],
+.box:focus-visible,
+.box[data-vim-here] {
+	box-shadow:
+		0 0 0 2px var(--semantic-color-background-surface),
+		0 0 0 4px var(--semantic-color-border-primary);
+}
+
+.boxIcon {
+	flex: none;
+	inline-size: 16px;
+	block-size: 16px;
+}
+
+.boxWords {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.boxWords > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.box[data-wrap] .boxWords > span {
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
+
+.boxLabel {
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 15px;
+}
+
+.box[data-change="removed"] .boxLabel {
+	text-decoration: line-through;
+}
+
+.boxSublabel {
+	line-height: 14px;
+	opacity: 0.8;
+}
+
+.badges {
+	position: absolute;
+	inset: -9px 8px auto auto;
+	display: flex;
+	gap: 4px;
+}
+
+.badge {
+	padding: 0 6px;
+	border: 1px solid var(--ink);
+	border-radius: 8px;
+	background: var(--fill);
+	font-size: 10px;
+	font-weight: 600;
+	line-height: 14px;
+}
+
+/* What the review found stands out from what merely changed. */
+.badge[data-tone] {
+	border-color: transparent;
+	background: var(--semantic-color-text-primary);
+	color: var(--semantic-color-background-canvas);
+}
+
+.badge[data-tone="bad"] {
+	background: var(--semantic-color-icon-negative);
+}
+
+.link {
+	fill: none;
+	stroke: var(--ink);
+	stroke-linejoin: round;
+	stroke-width: 1.25;
+}
+
+.link:is([data-async], [data-kind="async"]) {
+	stroke-dasharray: 5 4;
+}
+
+.link[data-kind="return"] {
+	stroke-dasharray: 1.5 3;
+	stroke-linecap: round;
+}
+
+.reach {
+	fill: none;
+	stroke: transparent;
+	stroke-width: 12;
+	pointer-events: stroke;
+}
+
+.head[data-head="filled"] {
+	fill: var(--ink);
+}
+
+.head[data-head="open"] {
+	fill: none;
+	stroke: var(--ink);
+	stroke-width: 1.5;
+}
+
+.lines [data-faded],
+.box[data-faded] {
+	opacity: 0.3;
+}
+
+.linkLabel > rect {
+	fill: var(--semantic-color-background-surface);
+}
+
+:is(.linkLabel > text, .rowLabel, .rowNote, .count) {
+	fill: var(--semantic-color-text-primary);
+}
+
+.lifeline {
+	stroke: var(--semantic-color-border-primary);
+	stroke-dasharray: 4 4;
+}
+
+/* The words of a step cut the lifelines they cross. */
+:is(.rowLabel, .rowNote) {
+	paint-order: stroke;
+	stroke: var(--semantic-color-background-surface);
+	stroke-linejoin: round;
+	stroke-width: 5;
+}
+
+.rowLabel {
+	font-weight: 500;
+}
+
+:is(.rowNote, .count) {
+	fill: var(--semantic-color-text-secondary);
+}
+
+.count {
+	font-weight: 600;
+}
+
+.legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-xx-small) var(--semantic-dimension-space-gap-medium);
+	margin: 0;
+	padding: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	list-style: none;
+}
+
+.legend > li {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.swatch {
+	inline-size: 12px;
+	block-size: 12px;
+	border: 1.25px solid var(--ink, var(--semantic-color-border-primary));
+	border-radius: 4px;
+	box-sizing: border-box;
+	background: var(--fill, none);
+}
+
+:is([data-change="removed"] > .swatch, .swatch[data-kind="trust"]) {
+	border-style: dashed;
+}
+
+.hint {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.about {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.about :is(p, ul) {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.about strong {
+	font-weight: 600;
+}
+
+.about code {
+	font: var(--semantic-typography-code-secondary);
+	overflow-wrap: anywhere;
+}
+
+/* With the window to itself, the drawing takes what the words leave. */
+.large {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: 96vw;
+	max-inline-size: none;
+	block-size: 92dvh;
+	max-block-size: none;
+	padding: var(--semantic-dimension-space-gap-medium);
+	box-sizing: border-box;
+}
+
+.large > .drawn {
+	flex: 1;
+}
+
+.large > .about {
+	flex: none;
+	max-block-size: 30%;
+	overflow-y: auto;
+}
+
+.frame[data-whole] {
+	flex: 1;
+	aspect-ratio: auto;
+	min-block-size: 0;
+	max-block-size: none;
+	touch-action: none;
+}
+
+.unseen {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.box {
+		transition: none;
+	}
+}

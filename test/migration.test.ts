@@ -23,8 +23,8 @@ import { callerKey, openNodeSqliteDatabase } from "@earendil-works/pi-roam/v1/se
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { ReviewKind } from "../contract.ts";
 import { reviewPlugin } from "../plugin.ts";
-import { ReviewStore, ReviewsV1, serveStore } from "../store.ts";
-import { INPUT, PARTS } from "./example.ts";
+import { ReviewStore, ReviewsV1, ReviewsV3, serveStore } from "../store.ts";
+import { DIAGRAM, INPUT, PARTS } from "./example.ts";
 
 const OldStore = reviewPlugin.local("store", {
 	version: 1,
@@ -32,18 +32,19 @@ const OldStore = reviewPlugin.local("store", {
 	members: { put: method(obj({ data: unknown(), people: unknown() })) },
 });
 const review = ids.thing("r1", ReviewKind);
-const oldFacet = defineFacet((host) => {
-	host.serve(OldStore, (_params, self) => {
-		const rows = self.table(ReviewsV1);
-		return {
-			put: ({ data, people }, ctx) =>
-				self.tx(async (tx) => {
-					tx.put(rows, { review, data: data as JsonValue, people: people as JsonValue });
-					return null;
-				}, ctx),
-		};
+const oldFacet = (table: typeof ReviewsV1 | typeof ReviewsV3) =>
+	defineFacet((host) => {
+		host.serve(OldStore, (_params, self) => {
+			const rows = self.table(table as typeof ReviewsV1);
+			return {
+				put: ({ data, people }, ctx) =>
+					self.tx(async (tx) => {
+						tx.put(rows, { review, data: data as JsonValue, people: people as JsonValue });
+						return null;
+					}, ctx),
+			};
+		});
 	});
-});
 
 it("reads a review version 1 wrote, and asks for its decision again", async () => {
 	const folder = await mkdtemp(join(tmpdir(), "pi-review-store-"));
@@ -55,7 +56,7 @@ it("reads a review version 1 wrote, and asks for its decision again", async () =
 	const decision = { verdict: "approve", note: "", findings: [1], by: "Ann", at: 1 };
 	const people = { picks: { "1": false }, wording: { "2": "Mine" }, read: {}, mayRun: false, decision };
 	try {
-		await on(path, oldFacet, async (host) => {
+		await on(path, oldFacet(ReviewsV1), async (host) => {
 			await (await host.get(OldStore, {}, context)).put({ data, people }, context);
 		});
 		await on(
@@ -65,6 +66,34 @@ it("reads a review version 1 wrote, and asks for its decision again", async () =
 				const page = await (await host.get(ReviewStore, {}, context)).rows.one.page({ review }, 1, context);
 				assert.deepEqual(page.items[0]?.data.parts, { ...PARTS, headThen: moved });
 				assert.deepEqual(page.items[0]?.people, { ...people, own: {}, decision: null });
+			},
+		);
+	} finally {
+		await rm(folder, { recursive: true, force: true });
+	}
+});
+
+it("reads a review of before there were diagrams, and takes one", async () => {
+	const folder = await mkdtemp(join(tmpdir(), "pi-review-store-"));
+	const path = join(folder, "store.db");
+	const files = INPUT.files.map(({ patch: _, ...file }) => ({ ...file, from: "was.ts" }));
+	const parts = { ...PARTS, headThen: "" };
+	const data = { pr: INPUT.pr, files, stakes: { level: "low", lines: 9, reasons: [] }, evidence: [], parts };
+	const own = { c1: { words: "Mine" } };
+	const people = { picks: {}, wording: {}, read: { loop: true }, mayRun: true, own, decision: null };
+	try {
+		await on(path, oldFacet(ReviewsV3), async (host) => {
+			await (await host.get(OldStore, {}, context)).put({ data, people }, context);
+		});
+		await on(
+			path,
+			defineFacet((host) => serveStore(host)),
+			async (host) => {
+				const store = await host.get(ReviewStore, {}, context);
+				const now = async () => (await store.rows.one.page({ review }, 1, context)).items[0];
+				assert.deepEqual(await now(), { data, people });
+				await store.write({ review, parts: { diagram: DIAGRAM } }, context);
+				assert.deepEqual((await now())?.data.parts, { ...parts, diagram: DIAGRAM });
 			},
 		);
 	} finally {

@@ -522,6 +522,25 @@ export const PEOPLE_V1 = {
 	additionalProperties: false,
 } as unknown as Schema<JsonValue>;
 
+/** Version 2 of what the agents wrote: a renamed file says what it was, and `headThen` took the place of `movedTo`. */
+export const DATA_V2 = (() => {
+	const next = structuredClone(DATA_V1) as unknown as {
+		properties: {
+			files: { items: { properties: Record<string, unknown> } };
+			parts: { properties: Record<string, unknown> };
+		};
+	};
+	const { path, ...file } = next.properties.files.items.properties;
+	next.properties.files.items.properties = {
+		path,
+		from: { type: "string", minLength: 1, maxLength: 1000 },
+		...file,
+	};
+	const { movedTo: _, ...parts } = next.properties.parts.properties;
+	next.properties.parts.properties = { ...parts, headThen: { type: "string", maxLength: 40 } };
+	return next as unknown as Schema<JsonValue>;
+})();
+
 /** Version 2 of what people did: before comments of their own. */
 export const PEOPLE_V2 = {
 	type: "object",

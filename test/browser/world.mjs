@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright";
-import { PARTS } from "../example.ts";
+import { DIAGRAM, PARTS } from "../example.ts";
 
 const PLUGIN = fileURLToPath(new URL("../../", import.meta.url));
 const PI = join(PLUGIN, "node_modules/@earendil-works/pi-roam/dist/pi-roam.js");
@@ -252,9 +252,9 @@ printf '{"html_url":"https://github.com/acme/hooks/pull/42#pullrequestreview-1",
 }
 
 /** What the agent does for a whole review of `change`, as a message to the demo model. */
-export function reviewScript({ turn, before }, { upTo = "ready" } = {}) {
+export function reviewScript({ turn, before }, { upTo = "ready", drawn = false } = {}) {
 	const T = "tools.sudoish__review__review__";
-	const parts = structuredClone(PARTS);
+	const parts = structuredClone(drawn ? { ...PARTS, diagram: DIAGRAM } : PARTS);
 	// The example's third finding line, where this repository has it.
 	return `Run: const { review } = await ${T}make({ turn: ${JSON.stringify(turn)} });
 await tools.pi__things__workspace__open({ thing: review });

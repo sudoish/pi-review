@@ -213,6 +213,45 @@ async function run(engine) {
 	await page.getByRole("button", { name: "Allow running it" }).click();
 	await check("and is quiet once allowed", ({ text }) => text !== "" && !text.includes("Its code runs as you"));
 
+	// A diagram: a line of its own, a drawing with parts to pick that lead to what was found and to the code.
+	await say(reviewScript(world.change, { drawn: true }));
+	await check("a diagram is one more line", ({ text }) => text.includes("How it fits 2 of 6 parts change, 1 journey"));
+	const part = page.locator('[data-review-id="part-client"]');
+	if (VIM) {
+		await press("Escape", "Control+l");
+		await page.waitForTimeout(300);
+		await press("g", "g");
+		const to = async (id) => {
+			for (let i = 0; i < 40 && (await look(page)).here !== id; i++) await press("j");
+			await check(`j comes to ${id}`, ({ here, seen }) => here === id && seen);
+		};
+		await to("row:shape");
+		await press("l");
+		await to("action:part-client");
+		await press("Enter");
+	} else {
+		await page.getByRole("button", { name: /^How it fits/ }).click();
+		await part.click();
+	}
+	await check("a part says what changed in it, and what it talks to", ({ text }) => {
+		return text.includes("Sends again after a 429") && text.includes("→ Customer's receiver POST event");
+	});
+	checks++;
+	const named = await page.locator("[data-review-view] svg text").allTextContents();
+	if (!named.includes("sleep(ms)")) fail("the links say what they are", named);
+	await page.getByRole("button", { name: /^(Larger|See all of it)$/ }).click();
+	const large = page.getByRole("dialog");
+	await large.getByRole("button", { name: "Deliver while rate limited" }).click();
+	checks++;
+	const steps = await large.getByRole("listitem").filter({ hasText: "Too many at once." }).count();
+	if (steps !== 1) fail("a journey is a list too", steps);
+	await large.getByRole("button", { name: "The last wait is for nothing" }).click();
+	checks++;
+	await large.waitFor({ state: "hidden", timeout: 5000 }).catch(() => fail("the window closes", "still there"));
+	await check("and what was found there leads to it", ({ open, on }) => {
+		return open.includes("row:findings") && open.includes("finding:1") && on === "finding:1";
+	});
+
 	if (errors.length > 0) fail("the page reported", errors);
 	await browser.close();
 

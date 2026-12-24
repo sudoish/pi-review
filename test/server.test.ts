@@ -6,10 +6,11 @@ import { BACKGROUND_CONTEXT as context, epochNow, until } from "@earendil-works/
 import { type KindServer, kindServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { tooLong } from "../brevity.ts";
 import { includedIn, isPicked, ReviewKind, wordsOf } from "../contract.ts";
+import { linkOf } from "../diagram/shape.ts";
 import { reviewOf } from "../github.ts";
 import { reviewPlugin } from "../plugin.ts";
 import reviewServer from "../server.ts";
-import { INPUT, PARTS } from "./example.ts";
+import { DIAGRAM, INPUT, PARTS } from "./example.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -156,9 +157,35 @@ it("makes a review of what a person left in and wrote", () => {
 });
 
 it("refuses an agent's long texts, each with its length", () => {
-	assert.deepEqual(tooLong(PARTS), []);
+	assert.deepEqual(tooLong({ ...PARTS, diagram: DIAGRAM }), []);
 	const long = { ...PARTS, brief: { ...PARTS.brief!, why: "w".repeat(200) } };
 	assert.deepEqual(tooLong(long), ["brief.why: 200 characters, at most 160"]);
+});
+
+it("refuses a diagram that doesn't hold together", async () => {
+	const { ann, review } = await opened();
+	await k.holding(ann, k.pi, review, async (ref, ctx) => {
+		await ref.put!({ diagram: DIAGRAM }, ctx);
+		const { components, links, flows } = DIAGRAM;
+		const refused = (diagram: Partial<typeof DIAGRAM>, why: RegExp) =>
+			assert.rejects(ref.put!({ diagram: { ...DIAGRAM, ...diagram } }, ctx), why);
+		await refused({ links: [...links, { from: "client", to: "nowhere", label: "x" }] }, /nowhere, which isn't/);
+		await refused({ boundaries: [] }, /in app, which isn't a boundary/);
+		const uncited = components.map((each) => (each.id === "client" ? { ...each, sources: [] } : each));
+		await refused({ components: uncited }, /client is changed, but none of its sources/);
+		// Two links between the same parts: a step says which.
+		const second = { from: "client", to: "receiver", label: "GET status" };
+		await refused({ links: [...links, second] }, /fits no link, or several/);
+		const [flow] = flows;
+		const named = flow!.steps.filter(({ from, to }) => from === "client" && to === "receiver");
+		const steps = named.map((step) => ({ ...step, label: "GET status" }));
+		await ref.put!({ diagram: { ...DIAGRAM, links: [...links, second], flows: [{ name: "Ask", steps }] } }, ctx);
+		assert.equal(linkOf({ links: [...links, second] }, steps[0]!), second);
+		// An answer to either of them says what came back, not what was asked.
+		const answer = { from: "receiver", to: "client", kind: "return" as const, label: "204", note: "Done." };
+		assert.equal(linkOf({ links: [...links, second] }, answer)?.change, undefined);
+		assert.equal(linkOf({ links: [...links, { ...second, change: "added" }] }, answer)?.change, "context");
+	});
 });
 
 it("lets a viewer read it and nothing else", async () => {

@@ -18,6 +18,7 @@ import { Proof } from "./proof.tsx";
 import { readingOf } from "./reading.ts";
 import styles from "./review.module.css";
 import { Approach, Risk, Why } from "./rows.tsx";
+import { Shape } from "./shape-row.tsx";
 
 export const REVIEW_READ = ["data", "people"] as const;
 
@@ -70,6 +71,12 @@ export function ReviewScreen({ held }: ThingViewProps<typeof ReviewKind, typeof 
 		// What is in a folded line is there only once it is open.
 		if (kind !== "row") setOpen(kind === "step" ? "row:code" : "row:findings", true);
 		requestAnimationFrame(() => root.current && stepTo(root.current, kind, way));
+	};
+	/** Opens a line and one thing in it, and goes there. */
+	const lead = (row: string, kind: "finding" | "step", id: string | number) => {
+		setFolds((now) => ({ ...now, [`row:${row}`]: true, [`${kind}:${id}`]: true }));
+		// It is there once the lines are open; a window over the page has closed by then too.
+		setTimeout(() => root.current && goTo(partOf(root.current, kind, id)), 50);
 	};
 	const mayAsk = decide !== undefined && phase === "ready";
 	const ask = (verdict: Verdict) => (mayAsk ? () => setAsking(verdict) : undefined);
@@ -157,6 +164,10 @@ export function ReviewScreen({ held }: ThingViewProps<typeof ReviewKind, typeof 
 				<Head data={data} toRead={asked(steps, depth).length} />
 				<ul className={styles.rows}>
 					<Why shown={shown} />
+					<Shape
+						leads={{ toFinding: (n) => lead("findings", "finding", n), toStep: (id) => lead("code", "step", id) }}
+						shown={shown}
+					/>
 					<Proof shown={shown} />
 					<Approach shown={shown} />
 					<Risk shown={shown} />

@@ -1,0 +1,24 @@
+bar.tsx
+  h_8a472ace01776f 19,31-32,62
+github.ts
+  h_8a472ace01776f 8,25
+opening.ts
+  h_8a472ace01776f 1-11
+review-view.tsx
+  h_8a472ace01776f 16,200
+review.module.css
+  h_8a472ace01776f 508-513
+test/server.test.ts
+  h_8a472ace01776f 159-166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "263700f54c28cc5ad2e3dfcb03f42ee08f07e21f",
+  "prompts": {},
+  "humans": {
+    "h_8a472ace01776f": {
+      "author": "Thiago Pacheco <hi@sudoish.com>"
+    }
+  }
+}

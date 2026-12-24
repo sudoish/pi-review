@@ -1,0 +1,76 @@
+CHANGELOG.md
+  h_8a472ace01776f 3-9
+README.md
+  h_8a472ace01776f 38-47,90
+brevity.ts
+  h_8a472ace01776f 26-32,35-45,57,96-113
+contract.ts
+  h_8a472ace01776f 25,204-209
+diagram/LICENSE
+  h_8a472ace01776f 1-201
+diagram/NOTICE.md
+  h_8a472ace01776f 1-6
+diagram/box.tsx
+  h_8a472ace01776f 1-85
+diagram/canvas.ts
+  h_8a472ace01776f 1-160
+diagram/diagram.module.css
+  h_8a472ace01776f 1-395
+diagram/frame.tsx
+  h_8a472ace01776f 1-84
+diagram/labels.ts
+  h_8a472ace01776f 1-379
+diagram/layout.ts
+  h_8a472ace01776f 1-965
+diagram/map.tsx
+  h_8a472ace01776f 1-123
+diagram/roles.ts
+  h_8a472ace01776f 1-24
+diagram/sequence-view.tsx
+  h_8a472ace01776f 1-161
+diagram/sequence.ts
+  h_8a472ace01776f 1-181
+diagram/shape.ts
+  h_8a472ace01776f 1-155
+diagram/view-math.ts
+  h_8a472ace01776f 1-59
+instructions.ts
+  h_8a472ace01776f 20-27
+messages.ts
+  h_8a472ace01776f 76-108
+review-view.tsx
+  h_8a472ace01776f 21,75-80,167-170
+shape-row.tsx
+  h_8a472ace01776f 1-319
+store.ts
+  h_8a472ace01776f 37,41,81,85-89,91,94-99,302
+stored.ts
+  h_8a472ace01776f 525-543
+test/browser/run.mjs
+  h_8a472ace01776f 216-254
+test/browser/world.mjs
+  h_8a472ace01776f 21,255,257
+test/diagram.test.ts
+  h_8a472ace01776f 1-104
+test/example.ts
+  h_8a472ace01776f 5,50-113
+test/migration.test.ts
+  h_8a472ace01776f 26-27,35-46,59,76-103
+test/server.test.ts
+  h_8a472ace01776f 9,13,160,165-190
+test/tools.test.ts
+  h_8a472ace01776f 77,170-188
+worker.ts
+  h_8a472ace01776f 46,322-323,326,340-358
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ef7f3bb962ef2d58618b3160e7906e402c5d17e1",
+  "prompts": {},
+  "humans": {
+    "h_8a472ace01776f": {
+      "author": "Thiago Pacheco <hi@sudoish.com>"
+    }
+  }
+}

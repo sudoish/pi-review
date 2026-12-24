@@ -5,10 +5,9 @@ import { spawn } from "node:child_process";
 import { invalid } from "@earendil-works/pi-roam/v1";
 import type { Included, PullRequest, Verdict } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { openingOf } from "./opening.ts";
 
 const EVENTS = { approve: "APPROVE", comment: "COMMENT", "request-changes": "REQUEST_CHANGES" } as const;
-/** GitHub wants words with a request for changes, also where every one of them is on a line. */
-export const SEE_COMMENTS = "Please see the comments.";
 /** Where `gh` is when an app, not a shell, started Pi. */
 const PLACES = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"];
 const LIMIT_MS = 30_000;
@@ -23,7 +22,7 @@ export function reviewOf(pr: PullRequest, verdict: Verdict, as: "submit" | "draf
 		commit_id: pr.head,
 		// Without an event it stays a draft.
 		...(as === "submit" ? { event: EVENTS[verdict] } : {}),
-		body: said === "" && verdict === "request-changes" ? SEE_COMMENTS : said,
+		body: said === "" ? (openingOf(verdict, included) ?? "") : said,
 		comments: placed.map(({ path, line, startLine, side, words }) => ({
 			path,
 			line,

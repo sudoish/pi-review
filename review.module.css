@@ -505,6 +505,12 @@
 	font-weight: 600;
 }
 
+.opening {
+	flex-basis: 100%;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
 /* A key beside what it does, while there are Vim keys to press it with. */
 .key {
 	display: none;

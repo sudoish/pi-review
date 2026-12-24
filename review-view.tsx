@@ -13,6 +13,7 @@ import { includedIn, isPicked, type ReviewKind, type Verdict } from "./contract.
 import { Findings, type Writing } from "./findings.tsx";
 import { Head } from "./head.tsx";
 import { messages } from "./messages.ts";
+import { openingOf } from "./opening.ts";
 import { goTo, idOf, partAt, partOf, partProps, selectedPlace, stepTo } from "./parts.ts";
 import { Proof } from "./proof.tsx";
 import { readingOf } from "./reading.ts";
@@ -196,6 +197,7 @@ export function ReviewScreen({ held }: ThingViewProps<typeof ReviewKind, typeof 
 				data={data}
 				error={sending.error}
 				included={included.length}
+				opening={asking && openingOf(asking, included)}
 				pending={sending.pending}
 				people={people}
 				send={

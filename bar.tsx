@@ -16,6 +16,7 @@ export function Bar({
 	data,
 	people,
 	included,
+	opening,
 	unread,
 	asking,
 	ask,
@@ -27,6 +28,8 @@ export function Bar({
 	readonly data: ReviewData;
 	readonly people: People;
 	readonly included: number;
+	/** What the review will open with, where the person wrote nothing on the whole of it. */
+	readonly opening: string | undefined;
 	/** Steps the person was asked to read and hasn't ticked. */
 	readonly unread: number;
 	/** The verdict about to go; `undefined`: none was chosen. */
@@ -56,6 +59,7 @@ export function Bar({
 						{empty ? t("sayFirst") : t("about", t(asking), included)}
 						{unread > 0 && !empty ? <span className={styles.quiet}> {t("unread", unread)}</span> : null}
 					</p>
+					{opening === undefined ? null : <p className={styles.opening}>{opening}</p>}
 					{empty ? (
 						<Button onClick={write} ref={go} {...partProps("action", "write")}>
 							{t("writeOne")}

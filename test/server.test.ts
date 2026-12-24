@@ -156,6 +156,14 @@ it("makes a review of what a person left in and wrote", () => {
 	assert.equal(reviewOf(INPUT.pr, "approve", "draft", included).event, undefined);
 });
 
+it("opens a request for changes kindly, and never over the person's own words", () => {
+	const placed = { n: 1, path: "a.ts", line: 2, words: "Here", mine: false };
+	const whole = { n: 101, words: "In my words", mine: true };
+	assert.match(reviewOf(INPUT.pr, "request-changes", "submit", [placed]).body, /^Thanks .* one thing.*let me know/);
+	assert.equal(reviewOf(INPUT.pr, "request-changes", "submit", [placed, whole]).body, "In my words");
+	assert.equal(reviewOf(INPUT.pr, "comment", "submit", [placed]).body, "");
+});
+
 it("refuses an agent's long texts, each with its length", () => {
 	assert.deepEqual(tooLong({ ...PARTS, diagram: DIAGRAM }), []);
 	const long = { ...PARTS, brief: { ...PARTS.brief!, why: "w".repeat(200) } };

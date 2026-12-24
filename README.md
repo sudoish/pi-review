@@ -53,7 +53,8 @@ true, nothing checks, and the page says so.
 - A screenshot's commit, and what a result means, are the agent's word.
 - Commands run without variables named like secrets, and what looks like a key is cut from their output. Files with secrets
   in them are still readable to them.
-- What goes to GitHub is each finding as you saw it when you decided, whatever the agent writes after.
+- What goes to GitHub is what was on screen: a verdict first shows the message, in a field, and every comment under it, to change
+  or leave out. Whatever the agent writes after that doesn't get in.
 - A claim can't be called proven without evidence at the reviewed commit, and a finding can't point outside the diff.
 - What wasn't run says so, and so does what the agent only inferred.
 - Your words for a comment are kept beside the agent's, never over them.
@@ -70,11 +71,14 @@ With the [Vim keys plugin](https://github.com/sudoish/pi-vim) (`feat/plugin-part
 | --- | --- |
 | `j` `k`, `gg` `G` | Pick the next, previous, first, last thing: a line, a claim, a step, a finding, a button |
 | `l` or `Enter`, `h` | Open it or press it; fold it, or go up to the line it is in |
-| `a`, `r`, `m` | Approve, request changes, comment. Then `Enter` submits it, closes the review and goes back to the chat; `Esc` takes it back |
+| `a`, `r`, `m` | Approve, request changes, comment. Shows what will be posted. Then `Enter` submits it, closes the review and goes back to the chat; `Esc` goes back to the review |
 | `c` | Write a comment, or put the finding picked in your own words. `Enter` or leaving the field keeps it |
+| `i` | While it shows what will be posted: change the message. `Cmd+Enter` submits from there |
 | `V` then `c` | Comment on the selected lines of the diff |
 | `x` | Tick a step read and go on to the next; put a finding in or out; take back a comment of yours |
 | `?` | All of them |
+
+By pointer: press a line's number to comment on it, or **Add a comment** for one on the whole.
 
 Each is a command in Cmd+K too, and a button. More in [`examples/vim-keys.jsonc`](examples/vim-keys.jsonc).
 

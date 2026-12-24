@@ -354,6 +354,8 @@ export const ReviewKind = reviewPlugin.thing("review", {
 				/** submit: a review on GitHub, now. draft: one only the person sees until they submit it there. */
 				as: oneOf("submit", "draft"),
 				shown: arr(Included),
+				/** The review's own words, as the person left them; the comments on the whole are in it already. */
+				message: str({ max: 4000 }),
 				requestId: words(100),
 			}),
 		),

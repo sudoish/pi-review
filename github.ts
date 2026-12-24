@@ -4,26 +4,29 @@
 import { spawn } from "node:child_process";
 import { invalid } from "@earendil-works/pi-roam/v1";
 import type { Included, PullRequest, Verdict } from "./contract.ts";
+import { isPlaced } from "./message.ts";
 import { messages } from "./messages.ts";
-import { openingOf } from "./opening.ts";
 
 const EVENTS = { approve: "APPROVE", comment: "COMMENT", "request-changes": "REQUEST_CHANGES" } as const;
 /** Where `gh` is when an app, not a shell, started Pi. */
 const PLACES = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"];
 const LIMIT_MS = 30_000;
 
-/** What GitHub gets for a decision. */
-export function reviewOf(pr: PullRequest, verdict: Verdict, as: "submit" | "draft", included: readonly Included[]) {
-	const placed = included.filter(({ path, line }) => path !== undefined && line !== undefined);
-	const whole = included.filter(({ path, line }) => path === undefined || line === undefined);
-	const said = whole.map(({ words }) => words).join("\n\n");
+/** What GitHub gets for a decision: `message`, which holds the comments on the whole, and the others on their lines. */
+export function reviewOf(
+	pr: PullRequest,
+	verdict: Verdict,
+	as: "submit" | "draft",
+	included: readonly Included[],
+	message: string,
+) {
 	const sideOf = (side: Included["side"]) => (side === "old" ? "LEFT" : "RIGHT");
 	return {
 		commit_id: pr.head,
 		// Without an event it stays a draft.
 		...(as === "submit" ? { event: EVENTS[verdict] } : {}),
-		body: said === "" ? (openingOf(verdict, included) ?? "") : said,
-		comments: placed.map(({ path, line, startLine, side, words }) => ({
+		body: message,
+		comments: included.filter(isPlaced).map(({ path, line, startLine, side, words }) => ({
 			path,
 			line,
 			side: sideOf(side),
@@ -38,8 +41,9 @@ export async function post(
 	verdict: Verdict,
 	as: "submit" | "draft",
 	included: readonly Included[],
+	message: string,
 ): Promise<{ url: string; as: "submitted" | "draft" }> {
-	if (included.length === 0 && (as === "draft" || verdict !== "approve"))
+	if (message === "" && !included.some(isPlaced) && (as === "draft" || verdict !== "approve"))
 		throw invalid("args", "review: nothing to say", { message: messages.message("nothingToSay") });
 	const live = await gh<{ state: string; headRefOid: string }>(
 		["pr", "view", String(pr.number), "-R", pr.repo, "--json", "state,headRefOid"],
@@ -53,7 +57,7 @@ export async function post(
 		});
 	const made = await gh<{ html_url: string; state: string }>(
 		["api", "-X", "POST", `repos/${pr.repo}/pulls/${pr.number}/reviews`, "--input", "-"],
-		JSON.stringify(reviewOf(pr, verdict, as, included)),
+		JSON.stringify(reviewOf(pr, verdict, as, included, message)),
 	);
 	return { url: made.html_url, as: made.state === "PENDING" ? "draft" : "submitted" };
 }

@@ -33,6 +33,8 @@ const look = (page) =>
 			picked: [...(view?.querySelectorAll('[data-review-part="finding"] [role="checkbox"]') ?? [])].map(
 				(each) => each.getAttribute("aria-checked") === "true",
 			),
+			sheet: view?.querySelector("[data-review-sheet]")?.dataset.reviewSheet ?? "",
+			message: view?.querySelector("[data-review-sheet] textarea")?.value ?? "",
 			draft: document.querySelector("[data-message]")?.innerText ?? "",
 			typing: document.activeElement?.matches("textarea") ? document.activeElement.getAttribute("aria-label") : "",
 			chat: document.activeElement?.closest('[data-pane="transcript"]') != null,
@@ -153,7 +155,9 @@ async function run(engine) {
 		);
 		await page.keyboard.type("Why five?");
 		await press("Escape");
-		await check("Esc keeps it too", ({ text, mode }) => text.includes("Why five?") && mode === "normal");
+		await check("Esc keeps it, under its line", ({ text, mode, here }) => {
+			return text.includes("Why five?") && mode === "normal" && here?.startsWith("own:");
+		});
 		await press("g", "g");
 		await to("step:loop");
 		await press("x");
@@ -166,25 +170,85 @@ async function run(engine) {
 			);
 		});
 		await press("r");
-		await check("r asks to request changes", ({ text }) =>
-			text.includes("Request changes on GitHub, with 2 comments?"),
+		await check("r shows what would be posted, the keyboard on Submit", ({ text, on, message }) => {
+			return (
+				on === "action:submit" &&
+				message.startsWith("Thanks for working on this!") &&
+				text.includes("And these 2 comments") &&
+				text.includes("Why five?") &&
+				text.includes("Could we skip the wait")
+			);
+		});
+		await press("i");
+		await check("i is in the message", ({ typing }) => typing === "Your message");
+		await page.keyboard.type(" Hi Mira.");
+		await press("Escape");
+		await check(
+			"Esc is out of it, on it",
+			({ here, message }) => here === "action:message" && message.includes("Hi Mira."),
 		);
-		await press("Enter");
-		await posted("GitHub gets it, on the lines", ({ event, comments }) => {
+		await press("j");
+		await check("j comes to the first comment", ({ here }) => here === "finding:1");
+		await press("c");
+		await page.keyboard.type(" Up to you!");
+		await press("Enter", "j");
+		await check("c changes its words right there", ({ text, here, sheet }) => {
+			return sheet && text.includes("Up to you!") && here?.startsWith("own:");
+		});
+		await press("a");
+		await check(
+			"another verdict keeps the message",
+			({ sheet, message }) => sheet === "approve" && message.includes("Hi Mira."),
+		);
+		await press("r", "Enter");
+		await posted("GitHub gets it as it was shown", ({ event, body, comments }) => {
 			const [first, own] = comments;
 			return (
 				event === "REQUEST_CHANGES" &&
+				body.endsWith("think. Hi Mira.") &&
+				body.includes("Thanks for working on this!") &&
 				comments.length === 2 &&
 				first.line === 15 &&
+				first.body.endsWith("Up to you!") &&
 				own.body === "Why five?" &&
 				own.line > 0
 			);
 		});
 		await check("the settings have no mistakes", ({ problems }) => problems === "");
 	} else {
+		// By pointer alone: a comment on a line, one on the whole, both changed or left out before they go.
+		await page.getByRole("button", { name: /^Code/ }).click();
+		await page.getByRole("button", { name: /^The retry loop/ }).click();
+		await page.getByRole("button", { name: "Comment on line 14" }).first().click();
+		await check(
+			"a line's number opens a comment under it",
+			({ typing }) => typing === "Your comment on webhook-client.ts:14",
+		);
+		await page.keyboard.type("Nice and early");
+		await page.keyboard.press("Enter");
+		await page.getByRole("button", { name: "Add a comment" }).last().click();
+		await check("a comment on the whole", ({ typing }) => typing === "Your comment");
+		await page.keyboard.type("Lovely work");
+		await page.keyboard.press("Enter");
 		await page.getByRole("button", { name: "Request changes" }).click();
+		await check("the message holds it, the lines are below", ({ message, text }) => {
+			return message === "Lovely work" && text.includes("And these 2 comments") && text.includes("Nice and early");
+		});
+		await page.getByLabel("Your message").click();
+		await press("ControlOrMeta+a", "Backspace");
+		await check("no message is no request", ({ text }) => text.includes("GitHub wants a few words"));
+		await page.keyboard.type("Really lovely work");
+		await page.getByRole("button", { name: "Leave out the comment on webhook-client.ts:15" }).click();
+		await check("one left out is gone", ({ text }) => text.includes("And this comment, on its line"));
 		await page.getByRole("button", { name: "Submit" }).click();
-		await posted("GitHub gets it", ({ event, comments }) => event === "REQUEST_CHANGES" && comments.length === 1);
+		await posted("GitHub gets it", ({ event, body, comments }) => {
+			return (
+				event === "REQUEST_CHANGES" &&
+				body === "Really lovely work" &&
+				comments.length === 1 &&
+				comments[0].line === 14
+			);
+		});
 	}
 	await check("the review closes, and the chat has the keyboard", ({ phase, chat, typing }) => {
 		return phase === undefined && chat && typing === "";

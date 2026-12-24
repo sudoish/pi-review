@@ -129,7 +129,7 @@ export default defineFacet((host, self) => {
 					);
 				},
 				remark: (remark, ctx) => did({ remark }, ctx),
-				settle: async ({ verdict, as, shown, requestId }, ctx) => {
+				settle: async ({ verdict, as, shown, message, requestId }, ctx) => {
 					if (ctx.principal?.kind !== "person") throw forbidden("review: only a person decides");
 					const by = ctx.principal.name;
 					const { data, people } = await now(ctx);
@@ -139,8 +139,8 @@ export default defineFacet((host, self) => {
 					if (JSON.stringify(findings.map(inOrder)) !== JSON.stringify(shown.map(inOrder)))
 						throw invalid("args", "review: the findings changed", { message: messages.message("changed") });
 					// On GitHub first: a decision that shows as made is one that got there.
-					const posted = await post(data.pr, verdict, as, findings);
-					await did({ decision: { verdict, note: "", findings, by, at: epochNow(), posted } }, ctx);
+					const posted = await post(data.pr, verdict, as, findings, message.trim());
+					await did({ decision: { verdict, note: message.trim(), findings, by, at: epochNow(), posted } }, ctx);
 					const numbers = findings.map(({ n }) => n);
 					// The agent only tidies up after it: not reaching it undoes nothing.
 					await sayInSession(
@@ -149,7 +149,14 @@ export default defineFacet((host, self) => {
 							text: decisionText({ review: thing, pr: data.pr, verdict, findings: numbers, posted }),
 							entry: {
 								kind: DecisionEntry.kind,
-								data: { review: thing, name, verdict, findings: findings.length, note: "", url: posted.url },
+								data: {
+									review: thing,
+									name,
+									verdict,
+									findings: findings.length,
+									note: message.trim(),
+									url: posted.url,
+								},
 							},
 							requestId,
 						}),

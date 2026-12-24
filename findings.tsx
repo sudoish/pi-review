@@ -1,9 +1,9 @@
 // What goes to the author: the agent's findings, each left in or out and in whose words, and the person's own comments.
 // A field saves what is in it as it is left: nothing to press, nothing to lose.
 
-import { Checkbox, TextArea } from "@earendil-works/elanor-react";
+import { Button, Checkbox } from "@earendil-works/elanor-react";
 import { CheckIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { type Finding, includedIn, isPicked, type Remark, wordsOf } from "./contract.ts";
 import { Diff } from "./diff.tsx";
 import { Fold } from "./fold.tsx";
@@ -11,9 +11,11 @@ import { usePatch } from "./loaded.ts";
 import { messages } from "./messages.ts";
 import { partProps } from "./parts.ts";
 import { rowsAround, rowsOf } from "./patch.ts";
+import { newRemark, placeName, type Writing } from "./remarks.tsx";
 import styles from "./review.module.css";
 import { Row } from "./rows.tsx";
 import type { Read, Shown } from "./view-types.ts";
+import { Words } from "./words.tsx";
 
 export type Acts = {
 	readonly pick: (finding: number, picked: boolean) => void;
@@ -22,11 +24,6 @@ export type Acts = {
 	/** `null`: takes it back. */
 	readonly remark: (id: string, remark: Remark | null) => void;
 };
-/** What is being written: a finding's words, or a comment of the person's own. */
-export type Writing =
-	| { readonly kind: "finding"; readonly n: number }
-	| { readonly kind: "own"; readonly id: string; readonly place: Omit<Remark, "words"> };
-
 const TONE = { blocking: "bad", "should-fix": "look", question: "plain", suggestion: "plain" } as const;
 
 export function Findings({
@@ -46,7 +43,7 @@ export function Findings({
 	const included = includedIn(findings ?? [], people).length;
 	const serious = (findings ?? []).some(({ severity }) => severity === "blocking" || severity === "should-fix");
 	const own = Object.entries(people.own).sort(([a], [b]) => (a < b ? -1 : 1));
-	const isNew = writing?.kind === "own" && people.own[writing.id] === undefined;
+	const isNew = writing?.kind === "own" && writing.spot === undefined && people.own[writing.id] === undefined;
 	const total = (findings?.length ?? 0) + own.length;
 	return (
 		<Row
@@ -120,7 +117,7 @@ export function Findings({
 					([id, remark]) => (
 						<li className={styles.own} key={id} tabIndex={-1} {...partProps("own", id)}>
 							<Words
-								editing={writing?.kind === "own" && writing.id === id}
+								editing={writing?.kind === "own" && writing.id === id && writing.spot === undefined}
 								label={remark.path === undefined ? t("yours") : t("yoursOn", placeName(remark))}
 								onEdit={acts === undefined ? undefined : () => setWriting({ kind: "own", id, place: remark })}
 								onSave={(words) => {
@@ -133,13 +130,21 @@ export function Findings({
 					),
 				)}
 			</ul>
+			{acts === undefined ? null : (
+				<Button
+					className={styles.more}
+					density="compact"
+					hierarchy="tertiary"
+					onClick={() => setWriting(newRemark({}))}
+					{...partProps("action", "add")}
+				>
+					{t("addComment")}
+				</Button>
+			)}
 			{checked === undefined ? null : <p className={styles.quiet}>{t("checked", checked)}</p>}
 		</Row>
 	);
 }
-
-const placeName = ({ path = "", line, startLine }: Omit<Remark, "words">): string =>
-	`${path.split("/").at(-1)}:${startLine === undefined ? "" : `${startLine}-`}${line}`;
 
 /** The lines a finding is about, with a little around them. */
 function Place({ finding, read }: { readonly finding: Finding; readonly read: Read }) {
@@ -162,50 +167,5 @@ function Place({ finding, read }: { readonly finding: Finding; readonly read: Re
 			</p>
 			{rows.length === 0 ? null : <Diff marked={{ side, from: from ?? 0, to: line ?? 0 }} path={path} rows={rows} />}
 		</div>
-	);
-}
-
-/** Words the author will read; pressed, a field that keeps what is in it when it is left. */
-function Words({
-	words,
-	label,
-	editing,
-	onEdit,
-	onSave,
-}: {
-	readonly words: string;
-	readonly label: string;
-	readonly editing: boolean;
-	readonly onEdit: (() => void) | undefined;
-	readonly onSave: (words: string) => void;
-}) {
-	const [draft, setDraft] = useState<string>();
-	if (editing)
-		return (
-			<TextArea
-				aria-label={label}
-				autoFocus
-				onBlur={() => {
-					onSave((draft ?? words).trim());
-					setDraft(undefined);
-				}}
-				onKeyDown={(event) => {
-					// Enter is done, Shift+Enter a new line, as in a message.
-					if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-					event.preventDefault();
-					const part = event.currentTarget.closest<HTMLElement>("[data-review-part]");
-					event.currentTarget.blur();
-					part?.focus({ preventScroll: true });
-				}}
-				onValueChange={(now: string) => setDraft(now)}
-				placeholder={label}
-				value={draft ?? words}
-			/>
-		);
-	return (
-		<button className={styles.words} disabled={onEdit === undefined} onClick={onEdit} type="button">
-			<span className={styles.quiet}>{label}</span>
-			<span className={styles.said}>{words}</span>
-		</button>
 	);
 }

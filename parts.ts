@@ -69,7 +69,8 @@ export const lineProps = (path: string, before: number | undefined, after: numbe
 	"data-review-new": after,
 });
 
-export function selectedPlace(root: HTMLElement): Place | undefined {
+/** Where the selection is, and the diff it is in (`data-review-spot`). */
+export function selectedPlace(root: HTMLElement): { readonly place: Place; readonly spot?: string } | undefined {
 	const selection = getSelection();
 	if (selection === null || selection.isCollapsed || selection.rangeCount === 0) return undefined;
 	const range = selection.getRangeAt(0);
@@ -81,5 +82,9 @@ export function selectedPlace(root: HTMLElement): Place | undefined {
 	const numberOf = (line: HTMLElement) => Number(side === "new" ? line.dataset.reviewNew : line.dataset.reviewOld);
 	const [path, line] = [last.dataset.reviewPath ?? "", numberOf(last)];
 	const start = first == null || first.dataset.reviewPath !== path ? line : numberOf(first);
-	return { path, line, side, ...(start > 0 && start < line ? { startLine: start } : {}) };
+	const spot = last.closest<HTMLElement>("[data-review-spot]")?.dataset.reviewSpot;
+	return {
+		place: { path, line, side, ...(start > 0 && start < line ? { startLine: start } : {}) },
+		...(spot === undefined ? {} : { spot }),
+	};
 }

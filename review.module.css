@@ -430,6 +430,28 @@
 	user-select: none;
 }
 
+.number::before {
+	content: attr(data-n);
+}
+
+button.number {
+	border: 0;
+	background: none;
+	font: inherit;
+	cursor: pointer;
+}
+
+@media (hover: hover) {
+	.line:hover > button.number {
+		background: var(--semantic-color-background-fill-primary);
+		color: var(--semantic-color-text-on-primary-fill);
+	}
+
+	.line:hover > button.number::before {
+		content: "+";
+	}
+}
+
 .line[data-marked] > .number {
 	background: var(--semantic-color-background-fill-secondary-warning);
 	color: var(--semantic-color-text-on-secondary-fill-warning);
@@ -505,10 +527,66 @@
 	font-weight: 600;
 }
 
-.opening {
+/* What is about to be posted, in the page's place. */
+.sheet {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block-start: var(--semantic-dimension-space-gap-small);
+}
+
+.message {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.message textarea {
+	min-block-size: 5lh;
+	field-sizing: content;
+}
+
+.message[data-vim-here] textarea,
+.inline[data-vim-here] > .words,
+.going[data-vim-here] > .words {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-border-primary);
+}
+
+.going {
+	display: flex;
+	align-items: start;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-block: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.going > :first-child {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.going .said {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+}
+
+/* A comment under its line: as wide as the pane, however far the code goes. */
+.inline {
+	position: sticky;
+	inset-inline-start: 0;
+	inline-size: calc(100cqi - 4rem);
+	max-inline-size: 70ch;
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	font: var(--semantic-typography-ui-primary);
+	white-space: normal;
+}
+
+.inline > .words {
+	background: var(--semantic-color-background-canvas);
+}
+
+/* After it the verdicts, in a line of their own. */
+.break {
 	flex-basis: 100%;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
 }
 
 /* A key beside what it does, while there are Vim keys to press it with. */
@@ -550,7 +628,7 @@
 
 @container review (inline-size < 34rem) {
 	.barText {
-		flex-basis: 100%;
+		flex-basis: 8rem;
 		font: var(--semantic-typography-ui-secondary);
 	}
 }

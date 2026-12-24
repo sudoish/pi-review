@@ -8,6 +8,7 @@ import { tooLong } from "../brevity.ts";
 import { includedIn, isPicked, ReviewKind, wordsOf } from "../contract.ts";
 import { linkOf } from "../diagram/shape.ts";
 import { reviewOf } from "../github.ts";
+import { editedAs, messageOf } from "../message.ts";
 import { reviewPlugin } from "../plugin.ts";
 import reviewServer from "../server.ts";
 import { DIAGRAM, INPUT, PARTS } from "./example.ts";
@@ -123,13 +124,22 @@ it("keeps what a person picks and rewords apart from what the agent wrote", asyn
 		// Its pull request is nowhere: what never got to GitHub is no decision.
 		await assert.rejects(
 			ref.settle!(
-				{ verdict: "approve", as: "submit", shown: [{ n: 1, words: "Old", mine: false }], requestId: "r1" },
+				{
+					verdict: "approve",
+					as: "submit",
+					shown: [{ n: 1, words: "Old", mine: false }],
+					message: "",
+					requestId: "r1",
+				},
 				ctx,
 			),
 			/changed/,
 		);
 		const shown = includedIn(PARTS.findings!, ref.people!.value);
-		await assert.rejects(ref.settle!({ verdict: "approve", as: "submit", shown, requestId: "r2" }, ctx), /GitHub/);
+		await assert.rejects(
+			ref.settle!({ verdict: "approve", as: "submit", shown, message: "", requestId: "r2" }, ctx),
+			/GitHub/,
+		);
 		assert.equal(ref.people!.value.decision, null);
 	});
 });
@@ -147,21 +157,28 @@ it("makes a review of what a person left in and wrote", () => {
 		included.map(({ n }) => n),
 		[2, 101, 102],
 	);
-	const review = reviewOf(INPUT.pr, "comment", "submit", included);
+	const message = messageOf("comment", included, undefined);
+	const review = reviewOf(INPUT.pr, "comment", "submit", included, message);
 	assert.deepEqual([review.event, review.body, review.commit_id], ["COMMENT", "On the whole", INPUT.pr.head]);
 	assert.deepEqual(review.comments, [
 		{ path: "package.json", line: 4, side: "RIGHT", body: "Mine" },
 		{ path: "a.ts", line: 9, side: "LEFT", start_line: 7, start_side: "LEFT", body: "Here" },
 	]);
-	assert.equal(reviewOf(INPUT.pr, "approve", "draft", included).event, undefined);
+	assert.equal(reviewOf(INPUT.pr, "approve", "draft", included, "").event, undefined);
 });
 
-it("opens a request for changes kindly, and never over the person's own words", () => {
+it("puts a message in the field, and never over the person's own", () => {
 	const placed = { n: 1, path: "a.ts", line: 2, words: "Here", mine: false };
-	const whole = { n: 101, words: "In my words", mine: true };
-	assert.match(reviewOf(INPUT.pr, "request-changes", "submit", [placed]).body, /^Thanks .* one thing.*let me know/);
-	assert.equal(reviewOf(INPUT.pr, "request-changes", "submit", [placed, whole]).body, "In my words");
-	assert.equal(reviewOf(INPUT.pr, "comment", "submit", [placed]).body, "");
+	const whole = { n: 101, words: "On the whole", mine: true };
+	assert.match(messageOf("request-changes", [placed], undefined), /^Thanks .* one thing.*let me know/);
+	assert.equal(messageOf("request-changes", [placed, whole], undefined), "On the whole");
+	assert.equal(messageOf("approve", [placed], undefined), "");
+	const edited = editedAs("Changed", [placed, whole]);
+	assert.equal(messageOf("approve", [placed, whole], edited), "Changed");
+	// One written after joins it: what is on the page is all that goes.
+	const later = { n: 102, words: "And this", mine: true };
+	assert.equal(messageOf("approve", [placed, whole, later], edited), "Changed\n\nAnd this");
+	assert.equal(messageOf("request-changes", [placed], editedAs("", [placed])), "");
 });
 
 it("refuses an agent's long texts, each with its length", () => {

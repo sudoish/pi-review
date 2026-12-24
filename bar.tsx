@@ -1,5 +1,5 @@
-// The decision, always at the bottom: three buttons with their keys, then what exactly is about to happen, then what
-// happened. Nothing goes anywhere before the second press.
+// The decision, always at the bottom: three buttons with their keys, then, under what is
+// about to be posted (`sheet.tsx`), the press that posts it, then what happened.
 
 import { Button } from "@earendil-works/elanor-react";
 import { ErrorLine, useMessages } from "@earendil-works/pi-roam/v1/web";
@@ -16,7 +16,7 @@ export function Bar({
 	data,
 	people,
 	included,
-	opening,
+	wants,
 	unread,
 	asking,
 	ask,
@@ -28,8 +28,8 @@ export function Bar({
 	readonly data: ReviewData;
 	readonly people: People;
 	readonly included: number;
-	/** What the review will open with, where the person wrote nothing on the whole of it. */
-	readonly opening: string | undefined;
+	/** Why what is on the sheet can't go yet; `undefined`: it can. */
+	readonly wants: string | undefined;
 	/** Steps the person was asked to read and hasn't ticked. */
 	readonly unread: number;
 	/** The verdict about to go; `undefined`: none was chosen. */
@@ -50,31 +50,26 @@ export function Bar({
 	const { phase = "reading", proposal } = data.parts;
 	const { decision } = people;
 	if (send === undefined) return null;
-	const empty = asking !== undefined && asking !== "approve" && included === 0;
 	return (
 		<div className={styles.bar} data-asking={asking}>
 			{asking !== undefined ? (
 				<>
 					<p className={styles.barText}>
-						{empty ? t("sayFirst") : t("about", t(asking), included)}
-						{unread > 0 && !empty ? <span className={styles.quiet}> {t("unread", unread)}</span> : null}
+						{wants ?? t("about", t(asking), included)}
+						{unread > 0 && wants === undefined ? (
+							<span className={styles.quiet}> {t("unread", unread)}</span>
+						) : null}
 					</p>
-					{opening === undefined ? null : <p className={styles.opening}>{opening}</p>}
-					{empty ? (
-						<Button onClick={write} ref={go} {...partProps("action", "write")}>
-							{t("writeOne")}
-						</Button>
-					) : (
-						<Button
-							onClick={() => send(asking, "submit")}
-							pending={pending}
-							ref={go}
-							{...partProps("action", "submit")}
-						>
-							{t("submit")} <kbd className={styles.key}>↵</kbd>
-						</Button>
-					)}
-					{included === 0 ? null : (
+					<Button
+						disabled={wants !== undefined}
+						onClick={() => send(asking, "submit")}
+						pending={pending}
+						ref={go}
+						{...partProps("action", "submit")}
+					>
+						{t("submit")} <kbd className={styles.key}>↵</kbd>
+					</Button>
+					{included === 0 || wants !== undefined ? null : (
 						<Button
 							disabled={pending}
 							hierarchy="tertiary"
@@ -101,6 +96,17 @@ export function Bar({
 							<span title={proposal.because}>{t("proposes", t(proposal.verdict))}</span>
 						)}
 					</p>
+					<Button
+						density="compact"
+						hierarchy="tertiary"
+						// The lines selected in the code stay so while this is pressed: the comment goes on them.
+						onMouseDown={(event) => event.preventDefault()}
+						onClick={write}
+						{...partProps("action", "write")}
+					>
+						{t("addComment")} <kbd className={styles.key}>c</kbd>
+					</Button>
+					<span className={styles.break} />
 					{VERDICTS.map((verdict) => (
 						<Button
 							disabled={phase !== "ready"}

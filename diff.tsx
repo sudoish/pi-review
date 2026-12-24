@@ -3,10 +3,11 @@
 
 import { Button } from "@earendil-works/elanor-react";
 import { codeLanguage, useCodeColors, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { useMemo, useState } from "react";
+import { Fragment, useId, useMemo, useState } from "react";
 import { messages } from "./messages.ts";
 import { lineProps } from "./parts.ts";
 import type { Row, Side } from "./patch.ts";
+import { newRemark, RemarksOn, useRemarks } from "./remarks.tsx";
 import styles from "./review.module.css";
 
 /** How many lines show before the rest is asked for. */
@@ -26,6 +27,8 @@ export function Diff({
 }) {
 	const { t } = useMessages(messages);
 	const [whole, setWhole] = useState(false);
+	const spot = useId();
+	const remarks = useRemarks();
 	const rows = whole || all.length <= LINES * 1.25 ? all : all.slice(0, LINES);
 	const code = useMemo(() => {
 		const side = (which: Side) =>
@@ -38,7 +41,7 @@ export function Diff({
 	const at = { old: 0, new: 0 };
 	return (
 		<>
-			<pre className={styles.diff}>
+			<pre className={styles.diff} data-review-spot={spot}>
 				{rows.map((row, index) => {
 					const key = row.kind === "hunk" ? `@${index}` : `${row.old ?? ""}:${row.new ?? ""}`;
 					if (row.kind === "hunk")
@@ -55,31 +58,45 @@ export function Diff({
 					const isMarked =
 						marked !== undefined && row[marked.side] !== undefined && within(row[marked.side]!, marked);
 					return (
-						<div
-							className={styles.line}
-							data-change={row.change}
-							data-marked={isMarked || undefined}
-							key={key}
-							{...lineProps(path, row.old, row.new)}
-						>
-							<span className={styles.number}>{number}</span>
-							<span aria-hidden="true" className={styles.sign}>
-								{SIGNS[row.change]}
-							</span>
-							<code className={styles.code}>
-								{tokens === undefined
-									? row.text
-									: tokens.map((token, part) => (
-											<span
-												// biome-ignore lint/suspicious/noArrayIndexKey: a line's tokens never move.
-												key={part}
-												style={token.color === undefined ? undefined : { color: token.color }}
-											>
-												{token.content}
-											</span>
-										))}
-							</code>
-						</div>
+						<Fragment key={key}>
+							<div
+								className={styles.line}
+								data-change={row.change}
+								data-marked={isMarked || undefined}
+								{...lineProps(path, row.old, row.new)}
+							>
+								{remarks === undefined || number === undefined ? (
+									<span className={styles.number} data-n={number} />
+								) : (
+									// Its number is drawn by the style, so that no selection of the code takes it along.
+									<button
+										aria-label={t("commentOn", number)}
+										className={styles.number}
+										data-n={number}
+										onClick={() => remarks.setWriting(newRemark({ path, line: number, side }, spot))}
+										tabIndex={-1}
+										type="button"
+									/>
+								)}
+								<span aria-hidden="true" className={styles.sign}>
+									{SIGNS[row.change]}
+								</span>
+								<code className={styles.code}>
+									{tokens === undefined
+										? row.text
+										: tokens.map((token, part) => (
+												<span
+													// biome-ignore lint/suspicious/noArrayIndexKey: a line's tokens never move.
+													key={part}
+													style={token.color === undefined ? undefined : { color: token.color }}
+												>
+													{token.content}
+												</span>
+											))}
+								</code>
+							</div>
+							{number === undefined ? null : <RemarksOn place={{ path, line: number, side }} spot={spot} />}
+						</Fragment>
 					);
 				})}
 			</pre>

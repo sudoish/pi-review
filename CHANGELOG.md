@@ -11,6 +11,8 @@
 
 - Reviews of a pull request that prove its claims by running them, with stakes by rule, a guided walkthrough, findings to
   pick and reword, on one screen where every question is a line.
+- Before a review is posted the page shows it as it will read: the message, to change, and each comment, to change or leave out.
+- Your own comments: on a line by its number, on selected lines, or on the whole, shown under their line.
 - Decisions, with comments of your own on lines or on the whole, submitted to GitHub from the page, which then closes and
   leaves you in the chat.
 - Everything by key with the Vim keys plugin, nothing to set up.

@@ -5,6 +5,7 @@
 import { Notice } from "@earendil-works/elanor-react";
 import { ErrorLine, type ThingViewProps, useAction, useCommand, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useRef, useState } from "react";
+import { backToChat } from "./back.ts";
 import { Bar } from "./bar.tsx";
 import { asked, Code } from "./code.tsx";
 import { COMMANDS, PANE_KEYS } from "./commands.ts";
@@ -194,7 +195,10 @@ export function ReviewScreen({ held }: ThingViewProps<typeof ReviewKind, typeof 
 								const sent = await sending.run((ctx) =>
 									decide.settle({ verdict, as, shown: included, requestId }, ctx),
 								);
-								if (sent.kind === "done") setAsking(undefined);
+								if (sent.kind !== "done") return;
+								setAsking(undefined);
+								// A draft is still the person's to finish: it stays, with its address.
+								if (as === "submit" && root.current) backToChat(root.current);
 							}
 				}
 				unread={unread}

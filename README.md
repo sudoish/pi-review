@@ -60,7 +60,7 @@ With the [Vim keys plugin](https://github.com/sudoish/pi-vim) (`feat/plugin-part
 | --- | --- |
 | `j` `k`, `gg` `G` | Pick the next, previous, first, last thing: a line, a claim, a step, a finding, a button |
 | `l` or `Enter`, `h` | Open it or press it; fold it, or go up to the line it is in |
-| `a`, `r`, `m` | Approve, request changes, comment. Then `Enter` submits it, `Esc` takes it back |
+| `a`, `r`, `m` | Approve, request changes, comment. Then `Enter` submits it, closes the review and goes back to the chat; `Esc` takes it back |
 | `c` | Write a comment, or put the finding picked in your own words. `Enter` or leaving the field keeps it |
 | `V` then `c` | Comment on the selected lines of the diff |
 | `x` | Tick a step read and go on to the next; put a finding in or out; take back a comment of yours |

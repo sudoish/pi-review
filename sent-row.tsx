@@ -32,10 +32,15 @@ function On({
 
 export function DecisionBody({ entry, session }: EntryRendererProps<DecisionSent>) {
 	const { t } = useMessages(messages);
-	const { review, name, verdict, findings, note } = entry.data;
+	const { review, name, verdict, findings, note, url } = entry.data;
 	return (
 		<On name={name} review={review} session={session}>
 			<span>{t("sentVerdict", t(verdict), findings)}</span>
+			{url === undefined ? null : (
+				<a href={url} rel="noreferrer" target="_blank">
+					{t("onGithub")}
+				</a>
+			)}
 			{note === "" ? null : <span className={styles.said}>{note}</span>}
 		</On>
 	);

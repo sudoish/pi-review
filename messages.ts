@@ -127,6 +127,7 @@ export const messages = reviewPlugin.messages({
 
 		sentVerdict: (verdict: string, count: number) =>
 			count === 0 ? verdict : `${verdict}, ${plural(count, "comment")}`,
+		onGithub: "See it on GitHub",
 		sentLeave: "You may run this fork's code.",
 		cardProved: (what: string) => `Tried ${what}`,
 		cardProving: (what: string) => `Trying ${what}`,

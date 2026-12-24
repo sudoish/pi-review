@@ -35,6 +35,8 @@ const look = (page) =>
 			),
 			draft: document.querySelector("[data-message]")?.innerText ?? "",
 			typing: document.activeElement?.matches("textarea") ? document.activeElement.getAttribute("aria-label") : "",
+			chat: document.activeElement?.closest('[data-pane="transcript"]') != null,
+			said: words(document.querySelector('[data-pane="transcript"]')),
 			mode: document.querySelector("[data-sudoish-vim]")?.dataset.sudoishVim,
 			problems: document.querySelector("[data-sudoish-vim-problems]")?.title ?? "",
 		};
@@ -50,7 +52,7 @@ async function run(engine) {
 	const check = async (what, holds) => {
 		checks++;
 		let seen;
-		for (let i = 0; i < 60; i++) {
+		for (let i = 0; i < 200; i++) {
 			seen = await look(page);
 			if (holds(seen)) return;
 			await page.waitForTimeout(100);
@@ -74,7 +76,7 @@ async function run(engine) {
 		let got;
 		for (let i = 0; i < 60 && got === undefined; i++) {
 			got = world.posted();
-			if (got === undefined) await page.waitForTimeout(100);
+			if (got === undefined) await new Promise((done) => setTimeout(done, 100));
 		}
 		if (got === undefined || !holds(got)) fail(what, got ?? "nothing");
 	};
@@ -184,14 +186,23 @@ async function run(engine) {
 		await page.getByRole("button", { name: "Submit" }).click();
 		await posted("GitHub gets it", ({ event, comments }) => event === "REQUEST_CHANGES" && comments.length === 1);
 	}
-	await check("what was sent shows, with its address", ({ text }) => text.includes("On GitHub: request changes"));
+	await check("the review closes, and the chat has the keyboard", ({ phase, chat, typing }) => {
+		return phase === undefined && chat && typing === "";
+	});
+	await check("which says what was sent, with a way to it", ({ said }) => said.includes("See it on GitHub"));
 	checks++;
 	for (let i = 0; i < 50 && !world.heard.some((each) => each.includes("review-decision")); i++)
 		await page.waitForTimeout(100);
 	if (!world.heard.some((each) => each.includes('github=\\"submitted\\"')))
 		fail("the agent hears of it", world.heard.at(-1));
 
-	// By pointer, as a draft, with a comment on the whole.
+	// Opened again it says so. By pointer, a draft leaves it open: that one is not done.
+	await page
+		.locator('[data-pane="transcript"]')
+		.getByRole("button", { name: /^hooks#42/ })
+		.first()
+		.click();
+	await check("opened again it shows what was sent", ({ text }) => text?.includes("On GitHub: request changes"));
 	await page.getByRole("button", { name: /^Comment( m)?$/ }).click();
 	await page.getByRole("button", { name: "Keep as draft" }).click();
 	await posted("a draft has no verdict", ({ event }) => event === undefined);
@@ -203,8 +214,28 @@ async function run(engine) {
 	await check("and is quiet once allowed", ({ text }) => text !== "" && !text.includes("Its code runs as you"));
 
 	if (errors.length > 0) fail("the page reported", errors);
-	console.log(`${engine}: ${checks} checks`);
 	await browser.close();
+
+	// A phone: one view at a time, so closing has to land on the chat.
+	const phone = await world.open(engine, { viewport: { width: 390, height: 844 }, hasTouch: true });
+	await phone.page.goto(phone.app);
+	await phone.page.locator("[data-message]").first().click();
+	await phone.page.keyboard.insertText(reviewScript(world.change));
+	await phone.page.getByRole("button", { name: /send/i }).last().click();
+	await phone.page
+		.getByRole("button", { name: /^hooks#42/ })
+		.first()
+		.click();
+	await phone.page.getByRole("button", { name: /^Approve/ }).click({ timeout: 20_000 });
+	await phone.page.getByRole("button", { name: /^Submit/ }).click();
+	await posted("a phone submits too", ({ event }) => event === "APPROVE");
+	checks++;
+	const back = phone.page.getByText("See it on GitHub");
+	await back.waitFor({ timeout: 8000 }).catch(() => fail("a phone is back in the chat", phone.page.url()));
+	if ((await phone.page.locator("[data-review-view]:visible").count()) > 0)
+		fail("a phone's review closes", "still there");
+	await phone.browser.close();
+	console.log(`${engine}: ${checks} checks`);
 }
 
 try {

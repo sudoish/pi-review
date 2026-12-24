@@ -149,7 +149,7 @@ export default defineFacet((host, self) => {
 							text: decisionText({ review: thing, pr: data.pr, verdict, findings: numbers, posted }),
 							entry: {
 								kind: DecisionEntry.kind,
-								data: { review: thing, name, verdict, findings: findings.length, note: "" },
+								data: { review: thing, name, verdict, findings: findings.length, note: "", url: posted.url },
 							},
 							requestId,
 						}),

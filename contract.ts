@@ -374,6 +374,8 @@ export type DecisionSent = {
 	readonly verdict: Verdict;
 	readonly findings: number;
 	readonly note: string;
+	/** The review on GitHub; none in a decision of before the page posted it. */
+	readonly url?: string;
 };
 export const DecisionEntry = reviewPlugin.entry<DecisionSent>("decision");
 /** A person's leave to run a fork's code, told to the agent. */

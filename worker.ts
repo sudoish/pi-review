@@ -197,9 +197,9 @@ function prove() {
 		description:
 			"Runs `command` in a checkout and records it as evidence: the command, exit code, time and output, and the " +
 			"commit it ran at, which it reads itself (the head, or the merge base for how it was before). A person reads " +
-			`exactly this, so run what shows the behaviour, not only a build. It runs in bash with pipefail and without variables named like " +
+			"exactly this, so run what shows the behaviour, not only a build. It runs in bash with pipefail and without variables named like " +
 			"secrets; an install that needs one goes through your own bash. Files changed or left in the checkout mark this and " +
-			"later runs as edited, so keep your scripts outside it. Answers \`{ evidence, at, exit, output }\` (${REVIEW_FROM}).`,
+			`later runs as edited, so keep your scripts outside it. Answers \`{ evidence, at, exit, output }\` (${REVIEW_FROM}).`,
 		parameters: obj({
 			review: ReviewId,
 			title: described(str({ min: 1, max: 200 }), "What this tries, in a few words: 'Retry after a 429'."),

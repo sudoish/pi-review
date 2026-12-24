@@ -3,7 +3,7 @@
 
 import type { Parts } from "./contract.ts";
 
-/** The most characters of each text, and how many of each thing. */
+/** The most characters of each text. */
 export const LIMITS = {
 	change: 130,
 	why: 160,
@@ -24,7 +24,8 @@ export const LIMITS = {
 	comment: 320,
 	checked: 160,
 } as const;
-const MOST = { how: 3, claims: 6, reach: 5, steps: 6, options: 2 } as const;
+/** How many of each. */
+export const MOST = { how: 3, claims: 6, reach: 5, steps: 6, options: 2 } as const;
 
 /** What in `parts` is too long, each with its length and its limit. */
 export function tooLong(parts: Parts): string[] {

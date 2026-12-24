@@ -29,7 +29,7 @@ import {
 	thingTools,
 	WORKSPACE_FROM,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { LIMITS, tooLong } from "./brevity.ts";
+import { LIMITS, MOST, tooLong } from "./brevity.ts";
 import {
 	type FileRow,
 	OUTPUT_MAX,
@@ -305,6 +305,8 @@ function write() {
 			"Writes parts of a review, each given one replaced whole, the rest left as it is. People watch it fill, so write " +
 			"each part as you have it, in as few words as it takes: longer texts than these many characters are refused: " +
 			`${Object.entries(LIMITS)
+				.map(([what, max]) => `${what} ${max}`)
+				.join(", ")}. And no more of these than: ${Object.entries(MOST)
 				.map(([what, max]) => `${what} ${max}`)
 				.join(", ")}. ` +
 			" Refused, writing nothing, for a claim called proven or failed without evidence and " +

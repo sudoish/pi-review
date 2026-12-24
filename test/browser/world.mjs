@@ -2,7 +2,17 @@
 // message tells it, a repository with a change to review, and a browser. All of it in one temporary folder.
 
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	cpSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -139,14 +149,26 @@ function prepare(root, fork) {
 	const front = Object.entries(facts).map(([name, value]) => `${name}: ${value}`);
 	writeFileSync(join(turn, "context.md"), `---\n${front.join("\n")}\n---\n`);
 	writeFileSync(join(turn, "pr.json"), JSON.stringify({ isCrossRepository: fork }));
-	return { worktree, before, turn };
+	return { worktree, before, turn, head };
 }
 
 export async function startWorld() {
 	const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-review-")));
 	const [home, pi] = [join(root, "home"), join(root, "pi")];
 	for (const each of [home, pi]) mkdirSync(each, { mode: 0o700 });
-	const env = { ...process.env, HOME: home };
+	// GitHub, as `gh` tells it: the pull request is at the change's head, and what is posted is kept to look at.
+	const github = join(root, "github");
+	mkdirSync(github);
+	const gh = `#!/bin/sh
+if [ "$1" = pr ]; then printf '{"state":"OPEN","isCrossRepository":false,"headRefOid":"%s"}' "$(cat ${github}/head)"; exit; fi
+cat > ${github}/posting
+state=APPROVED; grep -q '"event"' ${github}/posting || state=PENDING
+mv ${github}/posting ${github}/posted.json
+printf '{"html_url":"https://github.com/acme/hooks/pull/42#pullrequestreview-1","state":"%s"}' $state
+`;
+	writeFileSync(join(github, "gh"), gh);
+	chmodSync(join(github, "gh"), 0o755);
+	const env = { ...process.env, HOME: home, PATH: `${github}:${process.env.PATH}` };
 	for (const name of ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]) delete env[name];
 	const heard = [];
 	const model = await startModel(heard);
@@ -197,11 +219,21 @@ export async function startWorld() {
 		throw error;
 	}
 	const origin = new URL(link).origin;
+	const change = prepare(root, false);
+	writeFileSync(join(github, "head"), change.head);
+	const file = join(github, "posted.json");
 	return {
+		/** What GitHub got last, once; `undefined`: nothing since. */
+		posted: () => {
+			if (!existsSync(file)) return undefined;
+			const got = JSON.parse(readFileSync(file, "utf8"));
+			rmSync(file);
+			return got;
+		},
 		heard,
 		said: () => said,
 		keys: join(pi, "sudoish.vim.json"),
-		change: prepare(root, false),
+		change,
 		fork: prepare(root, true),
 		open: async (engine, options = {}) => {
 			const browser = await (engine === "webkit" ? webkit : chromium).launch();

@@ -521,3 +521,60 @@ export const PEOPLE_V1 = {
 	required: ["picks", "wording", "read", "mayRun", "decision"],
 	additionalProperties: false,
 } as unknown as Schema<JsonValue>;
+
+/** Version 2 of what people did: before comments of their own. */
+export const PEOPLE_V2 = {
+	type: "object",
+	properties: {
+		picks: { type: "object", patternProperties: { "^.*$": { type: "boolean" } } },
+		wording: { type: "object", patternProperties: { "^.*$": { type: "string", maxLength: 4000 } } },
+		read: { type: "object", patternProperties: { "^.*$": { type: "boolean" } } },
+		mayRun: { type: "boolean" },
+		decision: {
+			anyOf: [
+				{
+					type: "object",
+					properties: {
+						verdict: {
+							anyOf: [
+								{ type: "string", const: "approve" },
+								{ type: "string", const: "comment" },
+								{ type: "string", const: "request-changes" },
+							],
+						},
+						note: { type: "string", maxLength: 4000 },
+						findings: {
+							type: "array",
+							items: {
+								type: "object",
+								properties: {
+									n: { type: "integer" },
+									path: { type: "string" },
+									line: { type: "integer" },
+									startLine: { type: "integer" },
+									side: {
+										anyOf: [
+											{ type: "string", const: "new" },
+											{ type: "string", const: "old" },
+										],
+									},
+									words: { type: "string" },
+									mine: { type: "boolean" },
+								},
+								required: ["n", "words", "mine"],
+								additionalProperties: false,
+							},
+						},
+						by: { type: "string" },
+						at: { type: "integer" },
+					},
+					required: ["verdict", "note", "findings", "by", "at"],
+					additionalProperties: false,
+				},
+				{ type: "null" },
+			],
+		},
+	},
+	required: ["picks", "wording", "read", "mayRun", "decision"],
+	additionalProperties: false,
+} as unknown as Schema<JsonValue>;

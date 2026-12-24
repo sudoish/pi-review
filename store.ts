@@ -28,6 +28,7 @@ import {
 	PATCHES_MAX,
 	Parts,
 	People,
+	Remark,
 	ReviewData,
 	ReviewId,
 	ReviewInput,
@@ -36,9 +37,9 @@ import {
 import { hasLine, type Row as PatchRow, rowsOf } from "./patch.ts";
 import { reviewPlugin } from "./plugin.ts";
 import { readingOf } from "./reading.ts";
-import { DATA_V1, PEOPLE_V1 } from "./stored-v1.ts";
+import { DATA_V1, PEOPLE_V1, PEOPLE_V2 } from "./stored.ts";
 
-const NOBODY_YET: People = { picks: {}, wording: {}, read: {}, mayRun: false, decision: null };
+const NOBODY_YET: People = { picks: {}, wording: {}, read: {}, mayRun: false, own: {}, decision: null };
 const EVIDENCE_COUNT_MAX = 80;
 
 const OfReview = obj({ review: ReviewId });
@@ -47,6 +48,7 @@ const Deed = obj({
 	pick: opt(obj({ finding: int(), picked: bool() })),
 	word: opt(obj({ finding: int(), comment: nullable(str()) })),
 	tick: opt(obj({ step: str(), read: bool() })),
+	remark: opt(obj({ id: str(), remark: nullable(Remark) })),
 	mayRun: opt(bool()),
 	decision: opt(nullable(Decision)),
 });
@@ -73,11 +75,13 @@ export const ReviewsV1 = reviewPlugin.table("reviews", {
 	key: ["review"],
 });
 /** Version 2: a decision keeps the findings as they were decided on, not only their numbers. */
-const Reviews = evolveTable(ReviewsV1, (t) =>
+const ReviewsV2 = evolveTable(ReviewsV1, (t) =>
 	t
 		.json("data", json(ReviewData, { version: 2, migrate: dataOfV1 }))
-		.json("people", json(People, { version: 2, migrate: peopleOfV1 })),
+		.json("people", json(PEOPLE_V2, { version: 2, migrate: peopleOfV1 })),
 );
+/** Version 3: a person's own comments. */
+const Reviews = evolveTable(ReviewsV2, (t) => t.json("people", json(People, { version: 3, migrate: peopleOf })));
 
 function dataOfV1(old: JsonValue): ReviewData {
 	const { parts, ...data } = old as unknown as ReviewData & { parts: Parts & { movedTo?: string } };
@@ -86,8 +90,13 @@ function dataOfV1(old: JsonValue): ReviewData {
 }
 
 /** A decision of version 1 has no words to post: it is asked for again. */
-function peopleOfV1(old: JsonValue): People {
-	return { ...(old as unknown as People), decision: null };
+function peopleOfV1(old: JsonValue): JsonValue {
+	return { ...(old as Record<string, JsonValue>), decision: null };
+}
+
+function peopleOf(old: JsonValue, from: number): People {
+	const before = (from === 1 ? peopleOfV1(old) : old) as unknown as Omit<People, "own">;
+	return { ...before, own: {} };
 }
 /** Written once with the review, never changed. */
 const Patches = reviewPlugin.table("patches", {
@@ -173,13 +182,17 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const row = await tx.get(reviews, { review });
 					if (row === undefined) throw refused("it is gone");
 					const people: People = { ...row.people };
-					const { pick, word, tick, mayRun, decision } = deed;
+					const { pick, word, tick, remark, mayRun, decision } = deed;
 					if (pick !== undefined) people.picks = { ...people.picks, [pick.finding]: pick.picked };
 					if (word !== undefined) {
 						const { [String(word.finding)]: _, ...others } = people.wording;
 						people.wording = word.comment === null ? others : { ...others, [String(word.finding)]: word.comment };
 					}
 					if (tick !== undefined) people.read = { ...people.read, [tick.step]: tick.read };
+					if (remark !== undefined) {
+						const { [remark.id]: _, ...others } = people.own;
+						people.own = remark.remark === null ? others : { ...others, [remark.id]: remark.remark };
+					}
 					if (mayRun !== undefined) people.mayRun = mayRun;
 					if (decision === undefined) tx.update(reviews, { review }, { people });
 					else {

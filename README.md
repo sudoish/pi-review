@@ -1,9 +1,8 @@
 # Proof review
 
 Pull request reviews that run the code first. An agent tries what the pull request claims on your computer, then hands you
-one page in the order you ask: what it is, why it is needed, how it was done, whether it works, whether it is the right way,
-what it can break. From that the page tells you how closely to look, and you decide. The agent then drafts the review on
-GitHub; submitting it stays yours.
+one screen: what changes in a sentence, how much is at stake, how many steps of the code to read, and a line for each question
+you have, with its answer. Open what you doubt, press a key, and your review is on GitHub.
 
 ## Use it
 
@@ -19,11 +18,9 @@ may raise them with a reason; it can't lower them.
 
 | The page says | When |
 | --- | --- |
-| **Read the code** | High stakes, a claim that failed, nothing proven by running it, or an approach that looks wrong |
-| **Read the marked steps** | Any doubt the review itself has: medium stakes, a claim that wasn't run, concerns about the approach, a description that doesn't match, something to fix, hard to undo, or a step marked to read closely |
-| **The findings are enough** | None of those: low stakes, and everything held when it was run |
-
-The walkthrough opens by the same answer: every step, the marked ones, or none.
+| **Read N steps**, all of them | High stakes, a claim that failed, nothing proven by running it, or an approach that looks wrong |
+| **Read N steps**, those marked closely | Any doubt the review itself has: medium stakes, a claim that wasn't run, concerns about the approach, a description that doesn't match, something to fix, hard to undo, or a step marked to read closely |
+| **No need to read the code** | None of those: low stakes, and everything held when it was run |
 
 Your own rules go in `sudoish.review.json` in your Pi's config folder (`~/.config/pi/server/default/` on a Mac). They count for
 reviews made after you save:
@@ -52,24 +49,24 @@ reviews made after you save:
 - Your words for a comment are kept beside the agent's, never over them.
 - **It is no sandbox.** Proving a pull request runs its code as you. A fork's runs only after you press **Allow running it**.
 
+- Only you post: your two presses do, with your `gh` sign-in, from the server and never from an agent, and only while the pull
+  request is still at the commit you reviewed. `Keep as draft` leaves it for you to submit on GitHub.
+
 ## Keys
 
-Every action is a command in Cmd+K. For the [Vim keys plugin](https://github.com/sudoish/pi-vim), merge
-[`examples/vim-keys.jsonc`](examples/vim-keys.jsonc) into your `sudoish.vim.json`:
+With the [Vim keys plugin](https://github.com/sudoish/pi-vim) (`feat/plugin-parts` or newer) there is nothing to set up:
 
 | Keys | |
 | --- | --- |
-| `]]` `[[` | Next, previous section |
-| `]f` `[f`, `]s` `[s` | Next, previous finding, step |
-| `{` `}` | Any part: section, claim, step, finding |
-| `za`, or `Enter` on its title | Open or fold a claim or a step |
-| `x` | Include the finding or leave it out |
-| `Space r r`, `Space r e` | Mark the step read, reword the finding |
-| `Space r a`, `r m`, `r c` | Choose Approve, Comment, Request changes. Nothing is sent before you press the button |
-| `Space r d`, `Space r g` | Go to the decision, open on GitHub |
-| `V` then `q` | Quote what you selected into your message, to ask about it |
+| `j` `k`, `gg` `G` | Pick the next, previous, first, last thing: a line, a claim, a step, a finding, a button |
+| `l` or `Enter`, `h` | Open it or press it; fold it, or go up to the line it is in |
+| `a`, `r`, `m` | Approve, request changes, comment. Then `Enter` submits it, `Esc` takes it back |
+| `c` | Write a comment, or put the finding picked in your own words. `Enter` or leaving the field keeps it |
+| `V` then `c` | Comment on the selected lines of the diff |
+| `x` | Tick a step read and go on to the next; put a finding in or out; take back a comment of yours |
+| `?` | All of them |
 
-The cursor, counts, `y` and the rest work as in any text.
+Each is a command in Cmd+K too, and a button. More in [`examples/vim-keys.jsonc`](examples/vim-keys.jsonc).
 
 ## Working on it
 

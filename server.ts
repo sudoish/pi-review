@@ -7,6 +7,7 @@ import {
 	contribute,
 	defineFacet,
 	epochNow,
+	forbidden,
 	invalid,
 	map,
 	method,
@@ -26,6 +27,7 @@ import {
 	WorkspaceKindOf,
 } from "@earendil-works/pi-roam/v1/server";
 import { DecisionEntry, FileRow, type Included, includedIn, LeaveEntry, ReviewKind, StakesRow } from "./contract.ts";
+import { post } from "./github.ts";
 import { messages } from "./messages.ts";
 import { reviewPlugin } from "./plugin.ts";
 import { decisionText, leaveText, sayInSession } from "./sends.ts";
@@ -126,39 +128,34 @@ export default defineFacet((host, self) => {
 						ctx,
 					);
 				},
-				settle: async ({ verdict, note, shown, requestId }, ctx) => {
+				remark: (remark, ctx) => did({ remark }, ctx),
+				settle: async ({ verdict, as, shown, requestId }, ctx) => {
+					if (ctx.principal?.kind !== "person") throw forbidden("review: only a person decides");
+					const by = ctx.principal.name;
 					const { data, people } = await now(ctx);
 					if (data.parts.phase !== "ready")
 						throw invalid("args", "review: not finished yet", { message: messages.message("tooEarly") });
 					const findings = includedIn(data.parts.findings ?? [], people);
-					if (JSON.stringify(findings) !== JSON.stringify(includedOf(shown)))
+					if (JSON.stringify(findings.map(inOrder)) !== JSON.stringify(shown.map(inOrder)))
 						throw invalid("args", "review: the findings changed", { message: messages.message("changed") });
-					const by = ctx.principal?.kind === "person" ? ctx.principal.name : "";
-					// Kept before the agent hears of it, as its export reads it; taken back where it can't be told.
-					await did({ decision: { verdict, note, findings, by, at: epochNow() } }, ctx);
-					try {
-						return await sayInSession(
-							target,
-							(name) => ({
-								text: decisionText({
-									review: thing,
-									pr: data.pr,
-									verdict,
-									findings: findings.map(({ n }) => n),
-									note,
-								}),
-								entry: {
-									kind: DecisionEntry.kind,
-									data: { review: thing, name, verdict, findings: findings.length, note },
-								},
-								requestId,
-							}),
-							ctx,
-						);
-					} catch (error) {
-						await did({ decision: people.decision }, ctx);
-						throw error;
-					}
+					// On GitHub first: a decision that shows as made is one that got there.
+					const posted = await post(data.pr, verdict, as, findings);
+					await did({ decision: { verdict, note: "", findings, by, at: epochNow(), posted } }, ctx);
+					const numbers = findings.map(({ n }) => n);
+					// The agent only tidies up after it: not reaching it undoes nothing.
+					await sayInSession(
+						target,
+						(name) => ({
+							text: decisionText({ review: thing, pr: data.pr, verdict, findings: numbers, posted }),
+							entry: {
+								kind: DecisionEntry.kind,
+								data: { review: thing, name, verdict, findings: findings.length, note: "" },
+							},
+							requestId,
+						}),
+						ctx,
+					).catch(() => undefined);
+					return null;
 				},
 			};
 		},
@@ -173,17 +170,11 @@ export default defineFacet((host, self) => {
 	});
 });
 
-/** `shown` in one order of fields, to compare. */
-const includedOf = (shown: readonly Included[]): Included[] =>
-	shown.map(({ n, path, line, startLine, side, words, mine }) => ({
-		n,
-		...(path === undefined ? {} : { path }),
-		...(line === undefined ? {} : { line }),
-		...(startLine === undefined ? {} : { startLine }),
-		...(side === undefined ? {} : { side }),
-		words,
-		mine,
-	}));
+/** An included finding with its fields in one order, to compare. */
+const inOrder = ({ n, path, line, startLine, side, words, mine }: Included) => [
+	...[n, path ?? "", line ?? 0, startLine ?? 0],
+	...[side ?? "", words, mine],
+];
 
 /** What a review shows for the moment between its rows going and itself. */
 const GONE = {
@@ -207,5 +198,5 @@ const GONE = {
 		evidence: [],
 		parts: {},
 	},
-	people: { picks: {}, wording: {}, read: {}, mayRun: false, decision: null },
+	people: { picks: {}, wording: {}, read: {}, mayRun: false, own: {}, decision: null },
 };

@@ -1,21 +1,22 @@
-// The review's page (`ReviewView`): one column in the order of a reviewer's questions, how closely to read near the
-// top, the decision at the end. It holds what is folded and what the keyboard does; the sections draw themselves.
+// The review's page (`ReviewView`), made to be quicker than the code: what changes in a sentence, how closely to look, and
+// each question a reviewer has as one line with its answer. All of it fits a screen, and nothing is open until the
+// person opens it. It holds what is open and being written, and what the keys do; the rows draw themselves.
 
 import { Notice } from "@earendil-works/elanor-react";
 import { ErrorLine, type ThingViewProps, useAction, useCommand, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { COMMANDS } from "./commands.ts";
-import { includedIn, isPicked, type ReviewKind, type Verdict, wordsOf } from "./contract.ts";
-import { DecideForm } from "./decide.tsx";
-import { Findings } from "./findings.tsx";
-import { Approach, Radius, What } from "./judgment.tsx";
+import { useRef, useState } from "react";
+import { Bar } from "./bar.tsx";
+import { asked, Code } from "./code.tsx";
+import { COMMANDS, PANE_KEYS } from "./commands.ts";
+import { includedIn, isPicked, type ReviewKind, type Verdict } from "./contract.ts";
+import { Findings, type Writing } from "./findings.tsx";
+import { Head } from "./head.tsx";
 import { messages } from "./messages.ts";
-import { goTo, idOf, partAt, partOf, partProps, stepTo } from "./parts.ts";
+import { goTo, idOf, partAt, partOf, partProps, selectedPlace, stepTo } from "./parts.ts";
 import { Proof } from "./proof.tsx";
 import { readingOf } from "./reading.ts";
 import styles from "./review.module.css";
-import { Answers, Bar, Head, Stakes, StakesReasons } from "./summary.tsx";
-import { Walkthrough } from "./walkthrough.tsx";
+import { Approach, Risk, Why } from "./rows.tsx";
 
 export const REVIEW_READ = ["data", "people"] as const;
 
@@ -26,143 +27,138 @@ export function ReviewScreen({ held }: ThingViewProps<typeof ReviewKind, typeof 
 	const root = useRef<HTMLDivElement>(null);
 	const action = useAction(held);
 	const sending = useAction(held);
-	/** What a person opened or folded; the rest is as the review's depth has it. */
+	/** What a person opened. */
 	const [folds, setFolds] = useState<Readonly<Record<string, boolean>>>({});
-	const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({});
-	const [verdict, setVerdict] = useState<Verdict>();
-	const atDecision = useInView(root, "decide");
+	const [writing, setWriting] = useState<Writing>();
+	const [asking, setAsking] = useState<Verdict>();
 	const { depth } = readingOf(data);
-	const { findings = [], headThen } = data.parts;
-	const shown = includedIn(findings, people);
-	const included = shown.length;
-	const unsaved = findings
-		.filter((each) => (drafts[String(each.n)] ?? wordsOf(each, people)).trim() !== wordsOf(each, people).trim())
-		.map(({ n }) => String(n));
-	const setDraft = (finding: number, words: string | undefined) =>
-		setDrafts(({ [String(finding)]: _, ...others }) =>
-			words === undefined ? others : { ...others, [String(finding)]: words },
-		);
+	const { findings = [], headThen, steps = [], phase } = data.parts;
+	const included = includedIn(findings, people);
+	const unread = asked(steps, depth).filter(({ id }) => people.read[id] !== true).length;
 
-	const isOpen = (key: string, otherwise: boolean) => folds[key] ?? otherwise;
 	const setOpen = (key: string, open: boolean) => setFolds((now) => ({ ...now, [key]: open }));
-	const go = (section: string) => root.current && goTo(partOf(root.current, "section", section));
 	const pick = (finding: number, picked: boolean) =>
-		decide && void action.overlap((ctx) => decide.pick({ finding, picked }, ctx));
-	const tick = (step: string, isRead: boolean) =>
-		decide && void action.overlap((ctx) => decide.tick({ step, read: isRead }, ctx));
-	const step = (kind: "section" | "finding" | "step", way: 1 | -1) => () => {
-		if (root.current) stepTo(root.current, kind, way);
+		void (decide && action.overlap((ctx) => decide.pick({ finding, picked }, ctx)));
+	/** Ticks a step off and goes on to the next unread one, open. */
+	const tick = (step: string, isRead: boolean) => {
+		if (decide === undefined) return;
+		void action.overlap((ctx) => decide.tick({ step, read: isRead }, ctx));
+		if (!isRead) return;
+		const at = steps.findIndex(({ id }) => id === step);
+		const next = [...steps.slice(at + 1), ...steps.slice(0, at)].find(({ id }) => people.read[id] !== true);
+		setFolds((now) => ({ ...now, [`step:${step}`]: false, ...(next && { [`step:${next.id}`]: true }) }));
+		const place = root.current;
+		if (place && next) goTo(partOf(place, "step", next.id));
 	};
-	const choose = (what: Verdict) => () => {
-		setVerdict(what);
-		go("decide");
+	const write = (what: Writing) => {
+		setAsking(undefined);
+		setFolds((now) => ({
+			...now,
+			"row:findings": true,
+			...(what.kind === "finding" && { [`finding:${what.n}`]: true }),
+		}));
+		setWriting(what);
 	};
-	const findingAt = () => {
-		const at = root.current ? partAt(root.current, "finding") : undefined;
-		return at === undefined ? undefined : findings.find(({ n }) => String(n) === idOf(at));
+	/** A comment of the person's own: on the selected lines, else on the whole. */
+	const writeOwn = () => {
+		const place = root.current ? selectedPlace(root.current) : undefined;
+		write({ kind: "own", id: `c${Date.now()}`, place: place ?? {} });
 	};
+	const at = (kind?: Parameters<typeof partAt>[1]) => (root.current ? partAt(root.current, kind) : undefined);
+	const step = (kind: "row" | "finding" | "step", way: 1 | -1) => () => {
+		// What is in a folded line is there only once it is open.
+		if (kind !== "row") setOpen(kind === "step" ? "row:code" : "row:findings", true);
+		requestAnimationFrame(() => root.current && stepTo(root.current, kind, way));
+	};
+	const mayAsk = decide !== undefined && phase === "ready";
+	const ask = (verdict: Verdict) => (mayAsk ? () => setAsking(verdict) : undefined);
 
-	useCommand(COMMANDS.nextSection, step("section", 1));
-	useCommand(COMMANDS.previousSection, step("section", -1));
+	useCommand(COMMANDS.nextSection, step("row", 1));
+	useCommand(COMMANDS.previousSection, step("row", -1));
 	useCommand(COMMANDS.nextFinding, step("finding", 1));
 	useCommand(COMMANDS.previousFinding, step("finding", -1));
 	useCommand(COMMANDS.nextStep, step("step", 1));
 	useCommand(COMMANDS.previousStep, step("step", -1));
-	useCommand(COMMANDS.toggle, () => {
-		const at = root.current ? partAt(root.current) : undefined;
-		// The fold's own button, so that it opens as a press does.
-		at?.querySelector<HTMLElement>(":scope > div > [aria-expanded]")?.click();
-	});
-	useCommand(COMMANDS.include, () => {
-		const finding = findingAt();
-		if (finding !== undefined) pick(finding.n, !isPicked(finding, people));
-	});
-	useCommand(COMMANDS.markStep, () => {
-		const at = root.current ? partAt(root.current, "step") : undefined;
-		if (at !== undefined) tick(idOf(at), people.read[idOf(at)] !== true);
+	useCommand(COMMANDS.toggle, () => at()?.querySelector<HTMLElement>(":scope > div > [aria-expanded]")?.click());
+	useCommand(COMMANDS.tick, () => {
+		const part = at();
+		if (part === undefined || decide === undefined) return;
+		const [kind, id] = [part.dataset.reviewPart, idOf(part)];
+		const finding = findings.find(({ n }) => String(n) === id);
+		if (kind === "step") tick(id, people.read[id] !== true);
+		else if (kind === "finding" && finding) pick(finding.n, !isPicked(finding, people));
+		else if (kind === "own") void action.overlap((ctx) => decide.remark({ id, remark: null }, ctx));
 	});
 	useCommand(
-		COMMANDS.reword,
+		COMMANDS.write,
 		decide === undefined
 			? undefined
 			: () => {
-					const finding = findingAt();
-					if (finding !== undefined && drafts[String(finding.n)] === undefined)
-						setDraft(finding.n, wordsOf(finding, people));
+					const own = at("own");
+					const finding = at("finding");
+					const id = own && idOf(own);
+					const remark = id === undefined ? undefined : people.own[id];
+					if (root.current && selectedPlace(root.current)) writeOwn();
+					else if (id !== undefined && remark) write({ kind: "own", id, place: remark });
+					else if (finding) write({ kind: "finding", n: Number(idOf(finding)) });
+					else writeOwn();
 				},
 	);
-	useCommand(COMMANDS.decide, () => void go("decide"));
-	useCommand(COMMANDS.approve, choose("approve"));
-	useCommand(COMMANDS.comment, choose("comment"));
-	useCommand(COMMANDS.changes, choose("request-changes"));
+	useCommand(COMMANDS.approve, ask("approve"));
+	useCommand(COMMANDS.changes, ask("request-changes"));
+	useCommand(COMMANDS.comment, ask("comment"));
+	useCommand(COMMANDS.cancel, () => {
+		const verdict = asking;
+		setAsking(undefined);
+		setTimeout(() => root.current && verdict && goTo(partOf(root.current, "action", verdict)), 0);
+	});
 	useCommand(COMMANDS.github, () => void window.open(data.pr.url, "_blank", "noreferrer"));
 
 	if (read === undefined) return null;
-	const send =
-		decide === undefined
-			? undefined
-			: async (what: Verdict, note: string) => {
-					const requestId = crypto.randomUUID();
-					const sent = await sending.run((ctx) => decide.settle({ verdict: what, note, shown, requestId }, ctx));
-					return sent.kind === "done";
-				};
+	const shown = {
+		data,
+		people,
+		read,
+		isOpen: (key: string) => folds[key] === true,
+		setOpen,
+	};
 	return (
-		<div className={styles.view} data-review-view={data.parts.phase ?? ""} ref={root}>
+		<div
+			className={styles.view}
+			data-review-view={phase ?? ""}
+			data-vim-items=""
+			data-vim-keys={PANE_KEYS}
+			ref={root}
+		>
 			<div className={styles.page} data-selectable="">
-				<div className={styles.notices}>
-					{headThen === undefined || headThen === data.pr.head ? null : (
-						<Notice.Root live={false} semantic="warning">
-							<Notice.Icon />
-							<Notice.Title>
-								{headThen === "" ? t("headUnknown") : t("moved", headThen.slice(0, 9))}
-							</Notice.Title>
-						</Notice.Root>
-					)}
-					{!data.pr.fork ? null : (
-						<Notice.Root live={false} semantic={people.mayRun ? "information" : "warning"}>
-							<Notice.Icon />
-							<Notice.Title>{t(people.mayRun ? "allowed" : "fork")}</Notice.Title>
-							{people.mayRun || decide === undefined ? null : (
-								<Notice.Actions>
-									<Notice.Action onClick={() => void action.run((ctx) => decide.allowRun({}, ctx))}>
-										{t("allowRun")}
-									</Notice.Action>
-								</Notice.Actions>
-							)}
-						</Notice.Root>
-					)}
-				</div>
-				<section className={styles.top} {...partProps("section", "top")}>
-					<Head data={data} pr={data.pr} />
-					<Stakes data={data} />
-					<Answers data={data} go={go} />
-					<StakesReasons data={data} />
-				</section>
-				<Section id="what" title={t("how")}>
-					<What data={data} />
-				</Section>
-				<Section id="proof" title={t("proof")}>
-					<Proof data={data} isOpen={isOpen} read={read} setOpen={setOpen} />
-				</Section>
-				<Section id="path" title={t("path")}>
-					<Approach data={data} />
-				</Section>
-				<Section id="radius" title={t("radius")}>
-					<Radius data={data} />
-				</Section>
-				<Section id="walkthrough" title={t("walkthrough")}>
-					<Walkthrough
-						data={data}
-						depth={depth}
-						goFinding={(n) => root.current && goTo(partOf(root.current, "finding", n))}
-						isOpen={isOpen}
-						onRead={decide === undefined ? undefined : tick}
-						people={people}
-						read={read}
-						setOpen={setOpen}
-					/>
-				</Section>
-				<Section id="findings" title={t("findings")}>
+				{headThen === undefined || headThen === data.pr.head ? null : (
+					<Notice.Root live={false} semantic="warning">
+						<Notice.Icon />
+						<Notice.Title>{headThen === "" ? t("headUnknown") : t("moved", headThen.slice(0, 9))}</Notice.Title>
+					</Notice.Root>
+				)}
+				{!data.pr.fork || people.mayRun ? null : (
+					<Notice.Root live={false} semantic="warning">
+						<Notice.Icon />
+						<Notice.Title>{t("fork")}</Notice.Title>
+						{decide === undefined ? null : (
+							<Notice.Actions>
+								<Notice.Action
+									onClick={() => void action.run((ctx) => decide.allowRun({}, ctx))}
+									{...partProps("action", "allow")}
+								>
+									{t("allowRun")}
+								</Notice.Action>
+							</Notice.Actions>
+						)}
+					</Notice.Root>
+				)}
+				<Head data={data} toRead={asked(steps, depth).length} />
+				<ul className={styles.rows}>
+					<Why shown={shown} />
+					<Proof shown={shown} />
+					<Approach shown={shown} />
+					<Risk shown={shown} />
 					<Findings
 						acts={
 							decide === undefined
@@ -171,61 +167,39 @@ export function ReviewScreen({ held }: ThingViewProps<typeof ReviewKind, typeof 
 										pick,
 										word: (finding, comment) =>
 											void action.overlap((ctx) => decide.word({ finding, comment }, ctx)),
+										remark: (id, remark) => void action.overlap((ctx) => decide.remark({ id, remark }, ctx)),
 									}
 						}
-						data={data}
-						drafts={drafts}
-						people={people}
-						read={read}
-						setDraft={setDraft}
+						setWriting={setWriting}
+						shown={shown}
+						writing={writing}
 					/>
-				</Section>
+					<Code depth={depth} onRead={decide === undefined ? undefined : tick} shown={shown} />
+				</ul>
 				<ErrorLine text={action.error} />
-				<Section id="decide" title={t("decide")}>
-					<DecideForm
-						data={data}
-						error={sending.error}
-						included={included}
-						pending={sending.pending}
-						people={people}
-						send={send}
-						setVerdict={setVerdict}
-						unsaved={unsaved}
-						verdict={verdict}
-					/>
-				</Section>
 			</div>
-			<Bar data={data} go={go} hidden={atDecision} included={included} />
+			<Bar
+				ask={setAsking}
+				asking={asking}
+				data={data}
+				error={sending.error}
+				included={included.length}
+				pending={sending.pending}
+				people={people}
+				send={
+					decide === undefined
+						? undefined
+						: async (verdict, as) => {
+								const requestId = crypto.randomUUID();
+								const sent = await sending.run((ctx) =>
+									decide.settle({ verdict, as, shown: included, requestId }, ctx),
+								);
+								if (sent.kind === "done") setAsking(undefined);
+							}
+				}
+				unread={unread}
+				write={writeOwn}
+			/>
 		</div>
 	);
-}
-
-function Section({
-	id,
-	title,
-	children,
-}: {
-	readonly id: string;
-	readonly title: string;
-	readonly children: ReactNode;
-}) {
-	return (
-		<section aria-label={title} className={styles.section} {...partProps("section", id)}>
-			<h2 className={styles.heading}>{title}</h2>
-			{children}
-		</section>
-	);
-}
-
-/** Whether section `id` is on screen. */
-function useInView(root: React.RefObject<HTMLElement | null>, id: string): boolean {
-	const [inView, setInView] = useState(false);
-	useEffect(() => {
-		const section = root.current && partOf(root.current, "section", id);
-		if (!section) return;
-		const observer = new IntersectionObserver(([entry]) => setInView(entry?.isIntersecting === true));
-		observer.observe(section);
-		return () => observer.disconnect();
-	}, [root, id]);
-	return inView;
 }

@@ -1,22 +1,13 @@
-// Vim keys for a review: merge these into `sudoish.vim.json`, the pi-vim plugin's settings file.
+// More Vim keys for a review, for `sudoish.vim.json`. None is needed: the page brings `a r m c x` itself, and `j k h l
+// Enter` pick, open and fold.
 {
-	"groups": { "Leader r": "review", "]": "next", "[": "previous" },
+	"groups": { "]": "next", "[": "previous", "Leader r": "review" },
 	"map": {
-		"normal": {
-			"] ]": { "run": "pi:sudoish.review.next-section", "label": "Next section" },
-			"[ [": { "run": "pi:sudoish.review.previous-section", "label": "Previous section" },
+		"items": {
 			"] f": { "run": "pi:sudoish.review.next-finding", "label": "Next finding" },
 			"[ f": { "run": "pi:sudoish.review.previous-finding", "label": "Previous finding" },
 			"] s": { "run": "pi:sudoish.review.next-step", "label": "Next step" },
 			"[ s": { "run": "pi:sudoish.review.previous-step", "label": "Previous step" },
-			"z a": { "run": "pi:sudoish.review.toggle", "label": "Open or fold" },
-			"x": { "run": "pi:sudoish.review.include", "label": "Include or leave out the finding" },
-			"Leader r r": { "run": "pi:sudoish.review.mark-step", "label": "Mark the step read" },
-			"Leader r e": { "run": "pi:sudoish.review.reword", "label": "Reword the finding" },
-			"Leader r d": { "run": "pi:sudoish.review.decide", "label": "Decide" },
-			"Leader r a": { "run": "pi:sudoish.review.choose-approve", "label": "Approve" },
-			"Leader r m": { "run": "pi:sudoish.review.choose-comment", "label": "Comment" },
-			"Leader r c": { "run": "pi:sudoish.review.choose-request-changes", "label": "Request changes" },
 			"Leader r g": { "run": "pi:sudoish.review.open-on-github", "label": "Open on GitHub" }
 		}
 	}

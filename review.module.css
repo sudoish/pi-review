@@ -1,6 +1,7 @@
 /*
- * The review's page: one column, prose at a reading measure and code as wide as the pane, sections parted by space and
- * a hairline. Color marks the stakes and what was proven, nothing else. Elanor's tokens only.
+ * The review's page: what changes, one line per question, the decision at the bottom. It is a list to pick from, so a
+ * line is a line until it is opened, and the one picked is filled whole. Color marks the stakes and what needs a look,
+ * nothing else. Elanor's tokens only.
  */
 
 .view {
@@ -18,353 +19,221 @@
 	inline-size: 100%;
 	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
 	margin-inline: auto;
-	padding-block: var(--semantic-dimension-space-gap-medium) var(--semantic-dimension-space-gap-xx-large);
+	padding-block: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-gap-large);
 	-webkit-user-select: text;
 	user-select: text;
 }
 
-.page :where(h1, h2, h3, p, ul, ol, dl, dd, figure, pre) {
+.view :where(h1, p, ul, figure, pre) {
 	margin: 0;
 	padding: 0;
 }
 
-.page :where(ul, ol) {
+.view :where(ul) {
 	list-style: none;
 }
 
-/* A part the keyboard goes to: its place shows by the cursor or its heading, not by a ring around a whole section. */
+.view :where(p) {
+	max-inline-size: 70ch;
+	text-wrap: pretty;
+	overflow-wrap: anywhere;
+}
+
+.view :where(a) {
+	color: var(--semantic-color-text-link);
+	text-underline-offset: 0.2em;
+}
+
 .view [data-review-part] {
 	outline: none;
-	scroll-margin-block-start: var(--semantic-dimension-space-gap-medium);
+	scroll-margin-block: var(--semantic-dimension-space-gap-small) calc(var(--semantic-dimension-size-large) * 2);
 }
 
-/* Without Vim keys' cursor the part reached by keyboard says so at its title. */
-.view [data-review-part]:focus-visible > :is(h2, .foldHead, .findingHead) {
-	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-border-primary);
-	outline-offset: var(--semantic-dimension-space-gap-xx-small);
-	border-radius: var(--semantic-dimension-radius-small);
-}
-
-.view [data-vim-here] > :is(.foldHead, .findingHead) {
-	background: var(--semantic-color-background-fill-ghost-neutral-hover);
-	outline: none;
-}
-
-.top {
-	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-large);
-}
-
-.notices {
-	display: grid;
-	gap: var(--semantic-dimension-space-gap-small);
-}
-
-.notices:not(:empty) {
-	margin-block-end: var(--semantic-dimension-space-gap-large);
+.quiet {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
 }
 
 .head {
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
-}
-
-.title {
-	font: var(--semantic-typography-heading-app-4);
-	text-wrap: balance;
-	overflow-wrap: anywhere;
+	padding-block: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-gap-medium);
 }
 
 .facts {
 	display: flex;
 	flex-wrap: wrap;
-	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-medium);
+	gap: 0 var(--semantic-dimension-space-gap-medium);
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 	font-variant-numeric: tabular-nums;
 }
 
-.page :where(a) {
-	color: var(--semantic-color-text-link);
-	text-underline-offset: 0.2em;
-}
-
-.lead {
-	max-inline-size: 60ch;
-	font: var(--semantic-typography-ui-lead);
-	text-wrap: pretty;
-}
-
-.head .lead {
-	padding-block-start: var(--semantic-dimension-space-gap-small);
-}
-
-.prose {
-	max-inline-size: 70ch;
+.title {
+	max-inline-size: 48ch;
+	font: var(--semantic-typography-heading-app-5);
 	text-wrap: pretty;
 	overflow-wrap: anywhere;
 }
 
-.quiet {
-	max-inline-size: 70ch;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
+.titleWaiting {
+	block-size: 1.5rem;
+	max-inline-size: 40ch;
 }
 
-.answerText .quiet,
-.prose .quiet {
-	font: inherit;
-}
-
-.waiting {
-	display: grid;
-	gap: var(--semantic-dimension-space-gap-small);
-	max-inline-size: 60ch;
-	padding-block-start: var(--semantic-dimension-space-gap-small);
-}
-
-.waiting > * {
-	block-size: 1.2em;
-}
-
-/* The stakes: where on the scale, then the one thing to do about it, the largest words after the title. */
-.stakes {
+.verdict {
 	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	padding-block-start: var(--semantic-dimension-space-gap-large);
-	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-}
-
-.scale {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-xx-small);
-	font: var(--semantic-typography-ui-secondary);
-}
-
-.scaleName {
-	margin-inline-end: var(--semantic-dimension-space-gap-small);
-	color: var(--semantic-color-text-secondary);
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
 }
 
 .level {
+	flex: none;
 	padding: var(--semantic-dimension-space-padding-xxx-small) var(--semantic-dimension-space-padding-small);
 	border-radius: var(--semantic-dimension-radius-small);
-	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-label);
 }
 
-.level[data-current][data-tone="good"] {
+.level[data-tone="good"] {
 	background: var(--semantic-color-background-fill-secondary-positive);
 	color: var(--semantic-color-text-on-secondary-fill-positive);
 }
 
-.level[data-current][data-tone="look"] {
+.level[data-tone="look"] {
 	background: var(--semantic-color-background-fill-secondary-warning);
 	color: var(--semantic-color-text-on-secondary-fill-warning);
 }
 
-.level[data-current][data-tone="bad"] {
+.level[data-tone="bad"] {
 	background: var(--semantic-color-background-fill-secondary-negative);
 	color: var(--semantic-color-text-on-secondary-fill-negative);
 }
 
-.depth {
-	font: var(--semantic-typography-heading-app-3);
-}
-
-.reasons {
-	padding-block-start: var(--semantic-dimension-space-gap-x-small);
-	display: grid;
-	gap: var(--semantic-dimension-space-gap-xx-small);
-	max-inline-size: 80ch;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-}
-
-.reasons code {
-	margin-inline-start: 1ch;
-	overflow-wrap: anywhere;
-}
-
-.reasons span {
-	margin-inline-start: 1ch;
-}
-
-.answers {
-	display: grid;
-}
-
-.answer {
-	display: grid;
-	grid-template-columns: 8rem minmax(0, 1fr);
-	gap: var(--semantic-dimension-space-gap-small);
-	min-block-size: var(--semantic-dimension-size-large);
-	align-items: start;
-	padding: var(--semantic-dimension-space-padding-small) 0;
-	border: 0;
-	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
-	background: none;
-	color: inherit;
-	font: var(--semantic-typography-ui-primary);
-	text-align: start;
-	cursor: pointer;
-}
-
-.answerText {
-	display: flex;
-	gap: var(--semantic-dimension-space-gap-small);
-}
-
-.answerMark {
-	flex: none;
-	block-size: 1lh;
-	color: var(--semantic-color-icon-secondary);
-}
-
-.answerMark[data-tone="good"] {
-	color: var(--semantic-color-icon-positive);
-}
-
-.answerMark[data-tone="look"] {
-	color: var(--semantic-color-icon-warning);
-}
-
-.answerMark[data-tone="bad"] {
-	color: var(--semantic-color-icon-negative);
-}
-
-.answerName {
-	color: var(--semantic-color-text-secondary);
-}
-
-@media (hover: hover) {
-	.answer:hover .answerWords {
-		text-decoration: underline;
-		text-underline-offset: 0.2em;
-	}
-}
-
-.view :is(.answer, .foldButton, .pointer):focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-border-primary);
-	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-ring));
-	border-radius: var(--semantic-dimension-radius-small);
-}
-
-.section {
-	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-small);
-	margin-block-start: var(--semantic-dimension-space-gap-xx-large);
-}
-
-.heading {
-	font: var(--semantic-typography-heading-app-4);
-}
-
-.sub {
-	padding-block-start: var(--semantic-dimension-space-gap-small);
-	font: var(--semantic-typography-ui-label);
-}
-
-.points {
-	display: grid;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	max-inline-size: 70ch;
-	padding-inline-start: 1.25em;
-	list-style: disc;
-}
-
-.points li::marker {
-	color: var(--semantic-color-text-secondary);
-}
-
-.better {
-	margin-inline-start: 1ch;
-	color: var(--semantic-color-text-warning);
-	font-style: normal;
-}
-
-.risk,
-.reach > li {
-	display: grid;
-	grid-template-columns: 9rem minmax(0, 1fr);
-	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-medium);
-	max-inline-size: 80ch;
-}
-
-.risk dt {
-	color: var(--semantic-color-text-secondary);
-}
-
-.reach {
-	display: grid;
-	gap: var(--semantic-dimension-space-gap-small);
-}
-
-.reach strong {
-	font-weight: 500;
-	overflow-wrap: anywhere;
-}
-
-.reach .quiet {
-	display: block;
-}
-
-.reach code {
-	margin-inline-start: 1ch;
-	overflow-wrap: anywhere;
-}
-
-/* Claims and steps: rows that open in place. */
+/* Lines that open: the page's rows, and in one its claims, steps and findings. */
 .list {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 }
 
-.fold,
-.finding {
+.rows > .fold {
 	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 }
 
-.fold:last-child {
+.rows > .fold:last-child {
 	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 }
 
 .foldHead {
 	display: flex;
-	align-items: baseline;
-	gap: var(--semantic-dimension-space-gap-medium);
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin-inline: calc(-1 * var(--semantic-dimension-space-padding-small));
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	border-radius: var(--semantic-dimension-radius-small);
 }
 
 .foldButton {
 	display: flex;
 	flex: 1;
-	align-items: baseline;
+	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
 	min-inline-size: 0;
-	min-block-size: var(--semantic-dimension-size-large);
-	padding: var(--semantic-dimension-space-padding-small) 0;
+	min-block-size: var(--semantic-dimension-size-medium);
+	padding: var(--semantic-dimension-space-padding-x-small) 0;
 	border: 0;
+	outline: none;
 	background: none;
 	color: inherit;
-	font: var(--semantic-typography-ui-primary);
+	font: inherit;
 	text-align: start;
 	cursor: pointer;
 }
 
-.foldMark {
-	flex: none;
-	align-self: center;
-	color: var(--semantic-color-icon-secondary);
-	transition: rotate 160ms cubic-bezier(0.2, 0, 0, 1);
-	rotate: -90deg;
+.rows > .fold > .foldHead > .foldButton {
+	min-block-size: var(--semantic-dimension-size-large);
 }
 
-.foldButton[aria-expanded="true"] .foldMark {
+@media (hover: hover) {
+	.foldHead:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+/* The one picked, or reached with Tab. */
+.view [data-vim-here] > .foldHead,
+.foldHead:has(> .foldButton:focus-visible) {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	box-shadow: inset 0 0 0 var(--semantic-dimension-border-width-focus-ring) var(--semantic-color-border-primary);
+}
+
+.bar button[data-vim-here] {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-border-primary);
+	outline-offset: 1px;
+}
+
+.name {
+	flex: none;
+	inline-size: 6.5rem;
+	color: var(--semantic-color-text-secondary);
+}
+
+.answer {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Open, a line says all of itself. */
+.foldButton[aria-expanded="true"] > .answer {
+	white-space: normal;
+}
+
+/* A question's answer is worth two lines before it is cut. */
+.rows > .fold > .foldHead > .foldButton > .answer {
+	display: -webkit-box;
+	white-space: normal;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.rows > .fold > .foldHead > .foldButton[aria-expanded="true"] > .answer {
+	display: block;
+}
+
+.answer[data-done] {
+	color: var(--semantic-color-text-secondary);
+	text-decoration: line-through;
+}
+
+.mark {
+	flex: none;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.mark[data-tone="good"] {
+	color: var(--semantic-color-icon-positive);
+}
+
+.mark[data-tone="look"] {
+	color: var(--semantic-color-icon-warning);
+}
+
+.mark[data-tone="bad"] {
+	color: var(--semantic-color-icon-negative);
+}
+
+.foldMark {
+	flex: none;
+	color: var(--semantic-color-icon-secondary);
+	rotate: -90deg;
+	transition: rotate 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.foldButton[aria-expanded="true"] > .foldMark {
 	rotate: 0deg;
 }
 
@@ -374,75 +243,74 @@
 	}
 }
 
-.foldTitle {
-	flex: 1;
-	min-inline-size: 0;
-	text-wrap: pretty;
-	overflow-wrap: anywhere;
-}
-
-.foldTitle[data-done] {
-	color: var(--semantic-color-text-secondary);
-}
-
 .foldBody > :last-child {
-	margin-block-end: var(--semantic-dimension-space-gap-large);
+	margin-block-end: var(--semantic-dimension-space-gap-medium);
 }
 
 .foldBody {
 	display: flex;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-medium);
+	gap: var(--semantic-dimension-space-gap-small);
 	min-inline-size: 0;
 }
 
-.state {
-	display: inline-flex;
-	flex: none;
-	align-items: baseline;
-	gap: var(--semantic-dimension-space-gap-x-small);
+.list .foldBody {
+	padding-inline-start: calc(var(--semantic-dimension-size-icon) + var(--semantic-dimension-space-gap-small));
+}
+
+.points {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	max-inline-size: 75ch;
+}
+
+.points > li {
+	padding-inline-start: 1.1em;
+	text-indent: -1.1em;
+}
+
+.points > li::before {
+	display: inline-block;
+	inline-size: 1.1em;
 	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
+	content: "•";
+	text-indent: 0;
 }
 
-.state svg {
-	align-self: center;
-}
-
-.state[data-tone="good"] {
-	color: var(--semantic-color-text-positive);
-}
-
-.state[data-tone="look"] {
+.points[data-tone="look"] > li {
 	color: var(--semantic-color-text-warning);
 }
 
-.state[data-tone="bad"] {
+.points strong {
+	font-weight: 600;
+}
+
+.close,
+.severity {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.close,
+.severity[data-tone="look"] {
+	color: var(--semantic-color-text-warning);
+}
+
+.severity[data-tone="bad"] {
 	color: var(--semantic-color-text-negative);
 }
 
-.tick {
-	align-self: center;
-	display: inline-flex;
-	flex: none;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-	cursor: pointer;
-}
-
-/* Evidence: a command and its output as one block, or a picture. */
+/* Evidence: a command and the end of its output, before and after beside each other where both fit. */
 .records {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	gap: var(--semantic-dimension-space-gap-medium);
+	gap: var(--semantic-dimension-space-gap-small);
 }
 
 .record {
 	display: flex;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-x-small);
 	min-inline-size: 0;
 }
 
@@ -451,7 +319,12 @@
 	flex-wrap: wrap;
 	justify-content: space-between;
 	gap: 0 var(--semantic-dimension-space-gap-medium);
+	padding-block-end: var(--semantic-dimension-space-gap-xx-small);
 	font: var(--semantic-typography-ui-secondary);
+}
+
+.recordHead strong {
+	font-weight: 600;
 }
 
 :is(.command, .output, .diff) {
@@ -463,16 +336,14 @@
 }
 
 :is(.command, .output) {
-	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-large);
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-large);
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
 
 .command + .output {
-	margin-block-start: calc(-1 * var(--semantic-dimension-space-gap-x-small));
 	border-start-start-radius: 0;
 	border-start-end-radius: 0;
-	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	color: var(--semantic-color-text-secondary);
 }
 
@@ -486,15 +357,14 @@
 }
 
 .outputWaiting {
-	block-size: 6rem;
+	block-size: 4rem;
 }
 
 .picture {
 	max-inline-size: 100%;
-	max-block-size: 32rem;
+	max-block-size: 24rem;
 	object-fit: contain;
 	object-position: left;
-	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-medium);
 }
 
@@ -505,16 +375,24 @@
 .file {
 	display: flex;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-x-small);
+	gap: var(--semantic-dimension-space-gap-xx-small);
 	min-inline-size: 0;
 }
 
+/* The end of a path says which file it is. */
 .fileName {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--semantic-dimension-space-gap-small);
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	direction: rtl;
 	font: var(--semantic-typography-code-secondary);
-	overflow-wrap: anywhere;
+	text-align: left;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.fileName > code {
+	direction: ltr;
+	unicode-bidi: isolate;
 }
 
 .diff {
@@ -523,7 +401,7 @@
 }
 
 .hunk {
-	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-large);
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-large);
 	color: var(--semantic-color-text-secondary);
 }
 
@@ -544,24 +422,17 @@
 
 .number,
 .sign {
+	padding-inline-end: 1ch;
 	color: var(--semantic-color-text-secondary);
+	font-variant-numeric: tabular-nums;
 	text-align: end;
 	-webkit-user-select: none;
 	user-select: none;
 }
 
-.number {
-	padding-inline-end: 1ch;
-	font-variant-numeric: tabular-nums;
-}
-
-.line[data-marked] .number {
+.line[data-marked] > .number {
 	background: var(--semantic-color-background-fill-secondary-warning);
 	color: var(--semantic-color-text-on-secondary-fill-warning);
-}
-
-.sign {
-	padding-inline-end: 1ch;
 }
 
 .code {
@@ -576,98 +447,36 @@
 	content: " ";
 }
 
-.recordHead strong {
-	font-weight: 600;
-}
-
-.pointer {
-	align-self: flex-start;
-	padding: var(--semantic-dimension-space-padding-x-small) 0;
-	border: 0;
-	background: none;
-	color: var(--semantic-color-text-warning);
-	font: var(--semantic-typography-ui-secondary);
-	text-align: start;
-	cursor: pointer;
-}
-
-.left {
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-}
-
-.left summary {
-	cursor: pointer;
-}
-
-.finding {
-	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-small);
-	padding-block: var(--semantic-dimension-space-gap-medium) var(--semantic-dimension-space-gap-large);
-	min-inline-size: 0;
-}
-
-.findingHead {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-}
-
-.findingTitle {
-	flex: 1;
-	min-inline-size: 0;
-	font: var(--semantic-typography-ui-primary);
-	font-weight: 600;
-	text-wrap: pretty;
-}
-
-.finding[data-left-out] :is(.findingTitle, .comment) {
-	color: var(--semantic-color-text-secondary);
-}
-
-.toAuthor {
+/* Words for the author: pressed, a field. */
+.words {
 	display: grid;
-	gap: var(--semantic-dimension-space-gap-x-small);
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	inline-size: 100%;
 	max-inline-size: 70ch;
+	padding: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: text;
 }
 
-.comment {
+.own[data-vim-here] > .words,
+.facts [data-vim-here],
+.barText [data-vim-here] {
+	border-radius: var(--semantic-dimension-radius-small);
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-border-primary);
+}
+
+.said {
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
 
-.actions {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-}
-
-.decide {
-	display: grid;
-	justify-items: start;
-	gap: var(--semantic-dimension-space-gap-medium);
-	max-inline-size: 70ch;
-}
-
-.decide > :not(.verdicts, .actions) {
-	inline-size: 100%;
-}
-
-.sendRow {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-gap-medium);
-}
-
-.sendRow > p {
-	flex: 1 1 18rem;
-}
-
-.sendRow > button {
-	flex: none;
+.own {
+	padding-block: var(--semantic-dimension-space-gap-x-small);
 }
 
 .bar {
@@ -675,28 +484,41 @@
 	inset-block-end: 0;
 	z-index: 1;
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
+	gap: var(--semantic-dimension-space-gap-x-small);
 	inline-size: 100%;
 	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
 	margin-inline: auto;
 	padding-block: var(--semantic-dimension-space-padding-small);
 	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	background: var(--semantic-color-background-canvas);
-	font: var(--semantic-typography-ui-secondary);
-}
-
-.bar[data-hidden] {
-	visibility: hidden;
 }
 
 .barText {
-	flex: 1;
+	flex: 1 1 10rem;
 	min-inline-size: 0;
 }
 
-.barMore {
-	color: var(--semantic-color-text-secondary);
+.bar[data-asking] > .barText {
+	flex-basis: 100%;
+	font-weight: 600;
+}
+
+/* A key beside what it does, while there are Vim keys to press it with. */
+.key {
+	display: none;
+	min-inline-size: 1.25em;
+	padding-inline: 0.3em;
+	border: var(--semantic-dimension-border-width-default) solid currentColor;
+	border-radius: var(--semantic-dimension-radius-small);
+	font: var(--semantic-typography-ui-tertiary);
+	opacity: 0.75;
+	text-align: center;
+}
+
+[data-sudoish-vim-on] .key {
+	display: inline-block;
 }
 
 .sent {
@@ -714,63 +536,21 @@
 	}
 }
 
-/* A narrow pane: names above what they name, a row's state below its title. */
-@container review (inline-size < 34rem) {
-	.risk,
-	.reach > li {
-		grid-template-columns: minmax(0, 1fr);
-		gap: 0;
-	}
-
-	.risk dd {
-		margin-block-end: var(--semantic-dimension-space-gap-small);
-	}
-
-	.foldButton {
-		flex-wrap: wrap;
-	}
-
-	.foldTitle {
-		flex-basis: 70%;
-	}
-
-	.foldButton .state {
-		margin-inline-start: 1.75rem;
-	}
-
-	.barMore {
-		display: none;
-	}
-}
-
-/* Before and after beside each other where both fit. */
 @container review (inline-size > 44rem) {
 	.records[data-pair] {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
 }
 
-@container review (inline-size < 24rem) {
-	.top {
-		gap: var(--semantic-dimension-space-gap-medium);
-	}
-
-	.stakes {
-		padding-block-start: var(--semantic-dimension-space-gap-medium);
-	}
-
-	.title,
-	.depth {
-		font: var(--semantic-typography-heading-app-5);
-	}
-
-	.lead {
-		font: var(--semantic-typography-ui-primary);
-	}
-
-	.answer {
-		grid-template-columns: 5.5rem minmax(0, 1fr);
-		padding-block: var(--semantic-dimension-space-padding-x-small);
+@container review (inline-size < 34rem) {
+	.barText {
+		flex-basis: 100%;
 		font: var(--semantic-typography-ui-secondary);
+	}
+}
+
+@container review (inline-size < 24rem) {
+	.name {
+		inline-size: 5.5rem;
 	}
 }

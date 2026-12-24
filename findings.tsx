@@ -1,89 +1,149 @@
-// The findings: each with the lines it is about, whether it goes to GitHub, and the words the author will read, which
-// the person can put in their own. The agent's words stay.
+// What goes to the author: the agent's findings, each left in or out and in whose words, and the person's own comments.
+// A field saves what is in it as it is left: nothing to press, nothing to lose.
 
-import { Button, Checkbox, TextArea } from "@earendil-works/elanor-react";
+import { Checkbox, TextArea } from "@earendil-works/elanor-react";
 import { CheckIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { useMemo } from "react";
-import { type Finding, isPicked, type People, type ReviewData, wordsOf } from "./contract.ts";
+import { useMemo, useState } from "react";
+import { type Finding, includedIn, isPicked, type Remark, wordsOf } from "./contract.ts";
 import { Diff } from "./diff.tsx";
-import { NotYet } from "./judgment.tsx";
+import { Fold } from "./fold.tsx";
 import { usePatch } from "./loaded.ts";
 import { messages } from "./messages.ts";
 import { partProps } from "./parts.ts";
 import { rowsAround, rowsOf } from "./patch.ts";
 import styles from "./review.module.css";
-import type { Read } from "./view-types.ts";
+import { Row } from "./rows.tsx";
+import type { Read, Shown } from "./view-types.ts";
 
-export type FindingActs = {
+export type Acts = {
 	readonly pick: (finding: number, picked: boolean) => void;
 	/** `null`: back to the agent's words. */
 	readonly word: (finding: number, comment: string | null) => void;
+	/** `null`: takes it back. */
+	readonly remark: (id: string, remark: Remark | null) => void;
 };
+/** What is being written: a finding's words, or a comment of the person's own. */
+export type Writing =
+	| { readonly kind: "finding"; readonly n: number }
+	| { readonly kind: "own"; readonly id: string; readonly place: Omit<Remark, "words"> };
+
 const TONE = { blocking: "bad", "should-fix": "look", question: "plain", suggestion: "plain" } as const;
 
 export function Findings({
-	data,
-	people,
-	read,
+	shown,
 	acts,
-	drafts,
-	setDraft,
+	writing,
+	setWriting,
 }: {
-	readonly data: ReviewData;
-	readonly people: People;
-	readonly read: Read;
-	readonly acts: FindingActs | undefined;
-	/** Words being written, by finding: kept here until saved, whatever else is opened. */
-	readonly drafts: Readonly<Record<string, string>>;
-	readonly setDraft: (finding: number, words: string | undefined) => void;
+	readonly shown: Shown;
+	readonly acts: Acts | undefined;
+	readonly writing: Writing | undefined;
+	readonly setWriting: (writing: Writing | undefined) => void;
 }) {
 	const { t } = useMessages(messages);
+	const { data, people, isOpen, setOpen } = shown;
 	const { findings, checked } = data.parts;
-	if (findings === undefined) return <NotYet />;
+	const included = includedIn(findings ?? [], people).length;
+	const serious = (findings ?? []).some(({ severity }) => severity === "blocking" || severity === "should-fix");
+	const own = Object.entries(people.own).sort(([a], [b]) => (a < b ? -1 : 1));
+	const isNew = writing?.kind === "own" && people.own[writing.id] === undefined;
+	const total = (findings?.length ?? 0) + own.length;
 	return (
-		<>
-			{findings.length === 0 ? <p className={styles.prose}>{t("noFindings")}.</p> : null}
-			<ol className={styles.list}>
-				{findings.map((finding) => (
-					<OneFinding
-						acts={acts}
-						draft={drafts[String(finding.n)]}
-						finding={finding}
-						key={finding.n}
-						people={people}
-						read={read}
-						setDraft={setDraft}
-					/>
-				))}
-			</ol>
-			{checked === undefined ? null : (
-				<>
-					<h3 className={styles.sub}>{t("checked")}</h3>
-					<p className={styles.prose}>{checked}</p>
-				</>
-			)}
-		</>
+		<Row
+			answer={findings && (total === 0 ? t("noFindings") : t("someFindings", total, included))}
+			id="findings"
+			name={t("findings")}
+			shown={shown}
+			tone={
+				findings?.some(({ severity }) => severity === "blocking")
+					? "bad"
+					: serious
+						? "look"
+						: total > 0
+							? "plain"
+							: "good"
+			}
+		>
+			<ul className={styles.list}>
+				{findings?.map((finding) => {
+					const { n, severity, title, detail } = finding;
+					const key = `finding:${n}`;
+					const picked = isPicked(finding, people);
+					return (
+						<Fold
+							aside={
+								acts === undefined ? null : (
+									<Checkbox.Root
+										aria-label={t("include", n)}
+										checked={picked}
+										onCheckedChange={(now) => acts.pick(n, now)}
+										tabIndex={-1}
+									>
+										<Checkbox.Indicator>
+											<CheckIcon />
+										</Checkbox.Indicator>
+									</Checkbox.Root>
+								)
+							}
+							head={
+								<>
+									<span className={styles.answer} data-done={picked ? undefined : ""}>
+										{title}
+									</span>
+									<span className={styles.severity} data-tone={TONE[severity]}>
+										{t(severity)}
+									</span>
+								</>
+							}
+							id={n}
+							key={n}
+							kind="finding"
+							onOpen={(open) => setOpen(key, open)}
+							open={isOpen(key)}
+						>
+							<p>{detail}</p>
+							<Place finding={finding} read={shown.read} />
+							<Words
+								editing={writing?.kind === "finding" && writing.n === n}
+								label={people.wording[String(n)] === undefined ? t("toAuthor") : t("reworded")}
+								onEdit={acts === undefined ? undefined : () => setWriting({ kind: "finding", n })}
+								onSave={(words) => {
+									acts?.word(n, words === "" || words === finding.comment ? null : words);
+									setWriting(undefined);
+								}}
+								words={wordsOf(finding, people)}
+							/>
+						</Fold>
+					);
+				})}
+				{[...own, ...(isNew ? [[writing.id, { ...writing.place, words: "" }] as const] : [])].map(
+					([id, remark]) => (
+						<li className={styles.own} key={id} tabIndex={-1} {...partProps("own", id)}>
+							<Words
+								editing={writing?.kind === "own" && writing.id === id}
+								label={remark.path === undefined ? t("yours") : t("yoursOn", placeName(remark))}
+								onEdit={acts === undefined ? undefined : () => setWriting({ kind: "own", id, place: remark })}
+								onSave={(words) => {
+									acts?.remark(id, words === "" ? null : { ...remark, words });
+									setWriting(undefined);
+								}}
+								words={remark.words}
+							/>
+						</li>
+					),
+				)}
+			</ul>
+			{checked === undefined ? null : <p className={styles.quiet}>{t("checked", checked)}</p>}
+		</Row>
 	);
 }
 
-function OneFinding({
-	finding,
-	people,
-	read,
-	acts,
-	draft,
-	setDraft,
-}: {
-	readonly finding: Finding;
-	readonly people: People;
-	readonly read: Read;
-	readonly acts: FindingActs | undefined;
-	readonly draft: string | undefined;
-	readonly setDraft: (finding: number, words: string | undefined) => void;
-}) {
-	const { t } = useMessages(messages);
-	const { n, severity, title, detail, path, line, startLine, side = "new" } = finding;
-	const picked = isPicked(finding, people);
+const placeName = ({ path = "", line, startLine }: Omit<Remark, "words">): string =>
+	`${path.split("/").at(-1)}:${startLine === undefined ? "" : `${startLine}-`}${line}`;
+
+/** The lines a finding is about, with a little around them. */
+function Place({ finding, read }: { readonly finding: Finding; readonly read: Read }) {
+	const { path, line, startLine, side = "new" } = finding;
 	const patch = usePatch(read, path);
 	const from = startLine ?? line;
 	const rows = useMemo(() => {
@@ -94,116 +154,58 @@ function OneFinding({
 		const at = all.findIndex((row) => row.kind === "line" && row.old === from);
 		return all.slice(Math.max(0, at - 3), at + (line - from) + 4);
 	}, [patch.value, from, line, side]);
-	const mine = people.wording[String(n)] !== undefined;
+	if (path === undefined) return null;
 	return (
-		<li className={styles.finding} data-left-out={picked ? undefined : ""} {...partProps("finding", n)}>
-			<div className={styles.findingHead}>
-				{acts === undefined ? null : (
-					<Checkbox.Root
-						aria-label={t("include", n)}
-						checked={picked}
-						onCheckedChange={(now) => acts.pick(n, now)}
-					>
-						<Checkbox.Indicator>
-							<CheckIcon />
-						</Checkbox.Indicator>
-					</Checkbox.Root>
-				)}
-				<h3 className={styles.findingTitle}>{`${n}. ${title}`}</h3>
-				<span className={styles.state} data-tone={TONE[severity]}>
-					{t(severity)}
-				</span>
-			</div>
-			<p className={styles.prose}>{detail}</p>
-			{path === undefined ? (
-				<p className={styles.quiet}>{t("whole")}</p>
-			) : (
-				<div className={styles.file}>
-					<p className={styles.fileName}>
-						<code>{`${path}:${line}`}</code>
-					</p>
-					{rows.length === 0 ? null : (
-						<Diff marked={{ side, from: from ?? 0, to: line ?? 0 }} path={path} rows={rows} />
-					)}
-				</div>
-			)}
-			{draft !== undefined && acts !== undefined ? (
-				<Reword
-					onCancel={() => setDraft(n, undefined)}
-					onChange={(words) => setDraft(n, words)}
-					onSave={(words) => {
-						acts.word(n, words === finding.comment ? null : words);
-						setDraft(n, undefined);
-					}}
-					words={draft}
-				/>
-			) : (
-				<div className={styles.toAuthor}>
-					<p className={styles.quiet}>
-						{t("toAuthor")}
-						{mine ? `, ${t("reworded").toLowerCase()}` : ""}
-					</p>
-					<p className={styles.comment}>{wordsOf(finding, people)}</p>
-					{acts === undefined ? null : (
-						<p className={styles.actions}>
-							<Button
-								density="compact"
-								hierarchy="tertiary"
-								onClick={() => setDraft(n, wordsOf(finding, people))}
-							>
-								{t("reword")}
-							</Button>
-							{mine ? (
-								<Button density="compact" hierarchy="tertiary" onClick={() => acts.word(n, null)}>
-									{t("original")}
-								</Button>
-							) : null}
-						</p>
-					)}
-				</div>
-			)}
-		</li>
+		<div className={styles.file}>
+			<p className={styles.fileName} title={path}>
+				<code>{`${path}:${line}`}</code>
+			</p>
+			{rows.length === 0 ? null : <Diff marked={{ side, from: from ?? 0, to: line ?? 0 }} path={path} rows={rows} />}
+		</div>
 	);
 }
 
-function Reword({
-	words: draft,
-	onChange,
+/** Words the author will read; pressed, a field that keeps what is in it when it is left. */
+function Words({
+	words,
+	label,
+	editing,
+	onEdit,
 	onSave,
-	onCancel,
 }: {
 	readonly words: string;
-	readonly onChange: (words: string) => void;
+	readonly label: string;
+	readonly editing: boolean;
+	readonly onEdit: (() => void) | undefined;
 	readonly onSave: (words: string) => void;
-	readonly onCancel: () => void;
 }) {
-	const { t } = useMessages(messages);
-	return (
-		<div className={styles.toAuthor}>
+	const [draft, setDraft] = useState<string>();
+	if (editing)
+		return (
 			<TextArea
-				aria-label={t("toAuthor")}
+				aria-label={label}
 				autoFocus
-				onKeyDown={(event) => {
-					if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || draft.trim() === "") return;
-					event.preventDefault();
-					onSave(draft.trim());
+				onBlur={() => {
+					onSave((draft ?? words).trim());
+					setDraft(undefined);
 				}}
-				onValueChange={(now: string) => onChange(now)}
-				value={draft}
+				onKeyDown={(event) => {
+					// Enter is done, Shift+Enter a new line, as in a message.
+					if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+					event.preventDefault();
+					const part = event.currentTarget.closest<HTMLElement>("[data-review-part]");
+					event.currentTarget.blur();
+					part?.focus({ preventScroll: true });
+				}}
+				onValueChange={(now: string) => setDraft(now)}
+				placeholder={label}
+				value={draft ?? words}
 			/>
-			<p className={styles.actions}>
-				<Button
-					density="compact"
-					disabled={draft.trim() === ""}
-					hierarchy="secondary"
-					onClick={() => onSave(draft.trim())}
-				>
-					{t("save")}
-				</Button>
-				<Button density="compact" hierarchy="tertiary" onClick={onCancel}>
-					{t("cancel")}
-				</Button>
-			</p>
-		</div>
+		);
+	return (
+		<button className={styles.words} disabled={onEdit === undefined} onClick={onEdit} type="button">
+			<span className={styles.quiet}>{label}</span>
+			<span className={styles.said}>{words}</span>
+		</button>
 	);
 }

@@ -270,7 +270,17 @@ export const Decision = obj({
 	findings: arr(Included),
 	by: str(),
 	at: EpochMs,
+	/** What came of it on GitHub: a review submitted, or a draft only the person sees. */
+	posted: opt(obj({ url: str(), as: oneOf("submitted", "draft") })),
 });
+export const Remark = obj({
+	path: opt(str({ max: 1000 })),
+	line: opt(line),
+	startLine: opt(line),
+	side: opt(oneOf("new", "old")),
+	words: str({ max: 4000 }),
+});
+export type Remark = Static<typeof Remark>;
 export const People = obj({
 	/** Findings left in or out, by number, where someone chose; else blocking, should-fix and question are in. */
 	picks: map(bool()),
@@ -279,6 +289,8 @@ export const People = obj({
 	/** Steps read, by id. */
 	read: map(bool()),
 	mayRun: bool(),
+	/** A person's own comments, by an id of the page's, on lines of the diff or on the whole. */
+	own: map(Remark),
 	decision: nullable(Decision),
 });
 export type People = Static<typeof People>;
@@ -290,9 +302,9 @@ export const isPicked = (finding: Finding, people: People): boolean =>
 export const wordsOf = (finding: Finding, people: People): string =>
 	people.wording[String(finding.n)] ?? finding.comment;
 
-/** The findings that go to GitHub as things stand. */
-export const includedIn = (findings: readonly Finding[], people: People): Included[] =>
-	findings
+/** What goes to GitHub as things stand: the findings left in, then the person's own comments, numbered from 101. */
+export const includedIn = (findings: readonly Finding[], people: People): Included[] => [
+	...findings
 		.filter((each) => isPicked(each, people))
 		.map((each) => {
 			const { n, path, line, startLine, side } = each;
@@ -305,7 +317,11 @@ export const includedIn = (findings: readonly Finding[], people: People): Includ
 				words: wordsOf(each, people),
 				mine: people.wording[String(n)] !== undefined,
 			};
-		});
+		}),
+	...Object.keys(people.own)
+		.sort()
+		.map((id, at) => ({ n: 101 + at, ...people.own[id]!, mine: true })),
+];
 
 export const ReviewView = reviewPlugin.view("review");
 
@@ -320,10 +336,20 @@ export const ReviewKind = reviewPlugin.thing("review", {
 		record: method(NewEvidence, obj({ evidence: EvidenceId })),
 		pick: method(obj({ finding: int(), picked: bool() })),
 		word: method(obj({ finding: int(), comment: nullable(words(4000)) })),
+		/** Writes a comment of the person's own; `null` takes it back. */
+		remark: method(obj({ id: words(40), remark: nullable(Remark) })),
 		tick: method(obj({ step: str({ max: 40 }), read: bool() })),
 		allowRun: method(obj({})),
 		/** `shown`: the findings as the page had them; refused where they changed since. */
-		settle: method(obj({ verdict: Verdict, note: str({ max: 4000 }), shown: arr(Included), requestId: words(100) })),
+		settle: method(
+			obj({
+				verdict: Verdict,
+				/** submit: a review on GitHub, now. draft: one only the person sees until they submit it there. */
+				as: oneOf("submit", "draft"),
+				shown: arr(Included),
+				requestId: words(100),
+			}),
+		),
 	},
 	ticks: {
 		read: { label: messages.message("tickRead"), gives: ["data", "people", "patch", "content"], atLeast: viewer },
@@ -331,7 +357,7 @@ export const ReviewKind = reviewPlugin.thing("review", {
 		decide: {
 			label: messages.message("tickDecide"),
 			for: "people",
-			gives: ["read", "pick", "word", "tick", "allowRun", "settle"],
+			gives: ["read", "pick", "word", "remark", "tick", "allowRun", "settle"],
 			atLeast: participant,
 		},
 	},

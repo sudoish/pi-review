@@ -1,15 +1,12 @@
-// A whole review in a real browser on a real Pi: the page as the agent fills it, a decision reaching the agent, a fork
-// that waits for leave, and the Vim keys (`PI_VIM=<its folder>`). `npm run test:browser`, or `… -- webkit`.
+// A whole review in a real browser on a real Pi: the page as the agent fills it, picking and deciding by keyboard (with
+// the Vim keys plugin, `PI_VIM=<its folder>`) or by pointer, and what GitHub gets. `npm run test:browser`, or `… webkit`.
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { reviewScript, startWorld, VIM } from "./world.mjs";
 
 const engines = process.argv.slice(2).length > 0 ? process.argv.slice(2) : ["webkit", "chromium"];
 const world = await startWorld();
-if (VIM) {
-	const keys = readFileSync(new URL("../../examples/vim-keys.jsonc", import.meta.url), "utf8");
-	writeFileSync(world.keys, keys.replace("{", '{ "enabled": true,'));
-}
+if (VIM) writeFileSync(world.keys, '{ "enabled": true }');
 let failures = 0;
 
 /** What the checks look at, all at once. */
@@ -17,27 +14,27 @@ const look = (page) =>
 	page.evaluate(() => {
 		const view = document.querySelector("[data-review-view]");
 		const words = (element) => element?.innerText.replace(/\s+/g, " ").trim() ?? "";
+		const nameOf = (part) => part && `${part.dataset.reviewPart}:${part.dataset.reviewId}`;
 		const here = document.querySelector("[data-vim-here]");
-		const box = document.querySelector("[data-sudoish-vim-cursor]:not([hidden])")?.getBoundingClientRect();
+		const box = here?.getBoundingClientRect();
 		return {
 			phase: view?.dataset.reviewView,
 			stakes: document.querySelector("[data-review-stakes]")?.dataset.reviewStakes,
 			depth: words(document.querySelector("[data-review-depth]")),
 			text: words(view),
-			here: here && `${here.dataset.reviewPart}:${here.dataset.reviewId}`,
-			cursor:
-				box &&
-				document.elementFromPoint(box.left + 2, box.top + 4)?.closest("[data-review-part]")?.dataset.reviewId,
-			cursorSeen: box && box.top >= 0 && box.bottom <= innerHeight,
-			open: [...(view?.querySelectorAll('li[data-review-part] > div > [aria-expanded="true"]') ?? [])].map(
-				(each) => each.closest("li").dataset.reviewId,
+			tall: view?.querySelector("[data-review-id=code]")?.getBoundingClientRect().bottom,
+			here: nameOf(here),
+			seen: box !== undefined && box.top >= 0 && box.top < innerHeight,
+			on: nameOf(document.activeElement?.closest("[data-review-part]")),
+			cursor: document.querySelector("[data-sudoish-vim-cursor]:not([hidden])") !== null,
+			open: [...(view?.querySelectorAll('li > div > [aria-expanded="true"]') ?? [])].map((each) =>
+				nameOf(each.closest("li")),
 			),
 			picked: [...(view?.querySelectorAll('[data-review-part="finding"] [role="checkbox"]') ?? [])].map(
 				(each) => each.getAttribute("aria-checked") === "true",
 			),
-			verdict: words(view?.querySelector('[aria-pressed="true"]')),
 			draft: document.querySelector("[data-message]")?.innerText ?? "",
-			typing: document.activeElement?.getAttribute("aria-label") ?? "",
+			typing: document.activeElement?.matches("textarea") ? document.activeElement.getAttribute("aria-label") : "",
 			mode: document.querySelector("[data-sudoish-vim]")?.dataset.sudoishVim,
 			problems: document.querySelector("[data-sudoish-vim-problems]")?.title ?? "",
 		};
@@ -46,121 +43,166 @@ const look = (page) =>
 async function run(engine) {
 	const { browser, page, errors, app } = await world.open(engine);
 	let checks = 0;
+	const fail = (what, seen) => {
+		failures++;
+		console.log(`  ✖ ${engine}: ${what}\n    ${JSON.stringify(seen)}`);
+	};
 	const check = async (what, holds) => {
 		checks++;
 		let seen;
-		for (let i = 0; i < 100; i++) {
+		for (let i = 0; i < 60; i++) {
 			seen = await look(page);
 			if (holds(seen)) return;
 			await page.waitForTimeout(100);
 		}
-		failures++;
-		console.log(`  ✖ ${engine}: ${what}\n    ${JSON.stringify({ ...seen, text: seen.text.slice(0, 300) })}`);
+		fail(what, { ...seen, text: `${seen.text.slice(0, 80)} … ${seen.text.slice(-260)}` });
 	};
 	const press = async (...keys) => {
-		for (const key of keys) await page.keyboard.press(key);
+		for (const key of keys) {
+			await page.keyboard.press(key);
+			await page.waitForTimeout(40);
+		}
 	};
 	const say = async (text) => {
 		await page.goto(app);
 		await page.locator("[data-message]").first().click();
 		await page.keyboard.insertText(text);
-		await press("Enter");
+		await page.keyboard.press("Enter");
+	};
+	const posted = async (what, holds) => {
+		checks++;
+		let got;
+		for (let i = 0; i < 60 && got === undefined; i++) {
+			got = world.posted();
+			if (got === undefined) await page.waitForTimeout(100);
+		}
+		if (got === undefined || !holds(got)) fail(what, got ?? "nothing");
 	};
 
 	await say(reviewScript(world.change, { upTo: "proving" }));
 	await check(
-		"while it runs, the claims wait and nothing is advised",
-		({ phase, depth, text }) => phase === "proving" && depth === "Running it" && text.includes("Not tried yet"),
+		"while it runs, the claims wait and nothing is asked",
+		({ phase, depth, text }) => phase === "proving" && depth === "Running it" && text.includes("3 to try"),
 	);
 
 	await say(reviewScript(world.change));
-	await check("the stakes are raised, and the code is to be read", ({ stakes, depth, phase }) => {
-		return phase === "ready" && stakes === "high" && depth === "Read the code";
+	await check("the stakes are raised, and it says what to read", ({ stakes, depth, phase }) => {
+		return phase === "ready" && stakes === "high" && depth === "Read 2 steps";
 	});
-	await check("what failed and every step are open", ({ open }) => `${open}` === "others-fail,loop,dependency");
-	await check("the output is as it was printed", ({ text }) => text.includes("lost evt_1: webhook failed: 500"));
-	await check("a suggestion is left out until picked", ({ picked }) => `${picked}` === "true,false");
+	await check("all of it is a line each, on one screen", ({ open, tall }) => open.length === 0 && tall < 600);
 
 	if (VIM) {
 		await press("Escape", "Control+l");
-		await check("Ctrl+L goes to the review, in normal mode", ({ mode, here }) => mode === "normal" && here !== null);
-		await press("g", "g", "]", "]");
-		await check("]] goes to the next section, the cursor with it", ({ here, cursor, cursorSeen }) => {
-			return here === "section:what" && cursor === "what" && cursorSeen;
+		await check("Ctrl+L goes to the review, on a thing of it", ({ mode, here, cursor }) => {
+			return mode === "normal" && here !== undefined && !cursor;
 		});
-		await press("}");
-		await check("} goes on to the next part", ({ here }) => here === "section:proof");
-		await press("}");
-		await check("and to a claim", ({ here }) => here === "claim:retries");
-		await press("z", "a");
-		await check("za opens it", ({ open }) => open.includes("retries"));
-		await check("with before and after", ({ text }) => text.includes("Before this change. Two 429s"));
+		// The move between panes settles first.
+		await page.waitForTimeout(300);
+		await press("g", "g");
+		await check("gg is the first", ({ here, on }) => here === "action:pr" && on === here);
+		await press("j");
+		await check("j picks the first line whole", ({ here, on }) => here === "row:why" && on === here);
+		await press("j", "l", "j");
+		await check("then what is in an open one", ({ here }) => here === "claim:retries");
+		await press("l");
+		await check("l opens it", ({ open, text }) => open.includes("claim:retries") && text.includes("Before."));
+		await press("h");
+		await check("h folds it", ({ open, here }) => !open.includes("claim:retries") && here === "claim:retries");
+		await press("h");
+		await check("and then goes up to its line", ({ here }) => here === "row:proof");
+		await press("h");
+		await check("which folds too", ({ open }) => !open.includes("row:proof"));
 		await press("Enter");
-		await check("Enter on it folds it", ({ open }) => !open.includes("retries"));
-		await press("]", "f");
-		await check("]f goes to the first finding", ({ here, cursorSeen }) => here === "finding:1" && cursorSeen);
-		await press("]", "f", "x");
-		await check("x includes the one the cursor is in", ({ here, picked }) => {
-			return here === "finding:2" && `${picked}` === "true,true";
+		await check("Enter opens it again", ({ open, here }) => open.includes("row:proof") && here === "row:proof");
+		await press("G");
+		await check("G is the last button", ({ here }) => here === "action:comment");
+		await press("a");
+		await check("a asks first, the keyboard on Submit", ({ text, on }) => {
+			return text.includes("Approve on GitHub, with 1 comment?") && on === "action:submit";
 		});
-		await press("j", "j", "x");
-		await check("also further down in it", ({ picked }) => `${picked}` === "true,false");
-		await press("Space", "r", "e");
-		await check("rewording puts the keyboard in its text", ({ typing }) => typing === "To the author");
 		await press("Escape");
-		await check("Esc leaves it", ({ mode }) => mode === "normal");
-		await press("[", "[");
-		await check("[[ goes to the start of the section", ({ here }) => here === "section:findings");
-		await press("]", "s");
-		await check("no step comes after the findings", ({ here }) => here === "section:findings");
-		await press("[", "s", "Space", "r", "r");
-		await check(
-			"a step is marked read",
-			({ here, text }) => here === "step:dependency" && text.includes("1 of 2 read"),
+		await check("Esc takes it back", ({ text, here }) => !text.includes("on GitHub,") && here === "action:approve");
+		checks++;
+		if (world.posted() !== undefined) fail("nothing was sent", "something was");
+		await press("g", "g");
+		const to = async (part) => {
+			for (let i = 0; i < 40 && (await look(page)).here !== part; i++) await press("j");
+		};
+		await to("row:findings");
+		await press("l");
+		await check("a suggestion is left out until picked", ({ picked }) => `${picked}` === "true,false");
+		await to("finding:2");
+		await check("j comes to a finding", ({ here, seen }) => here === "finding:2" && seen);
+		await press("x");
+		await check("x puts it in", ({ picked }) => `${picked}` === "true,true");
+		await press("x", "c");
+		await check("c is in its words", ({ typing, open }) => {
+			return typing === "To the author" && open.includes("finding:2");
+		});
+		await page.keyboard.type(" Really.");
+		await press("Enter");
+		await check("Enter keeps them, and is back on it", ({ text, on, typing }) => {
+			return text.includes("Really.") && on === "finding:2" && typing === "";
+		});
+		await to("row:code");
+		await press("l", "j", "l", "V", "j", "c");
+		await check("V then c comments on the lines", ({ typing }) =>
+			typing.startsWith("Your comment on webhook-client.ts:"),
 		);
-		await press("j", "V", "q");
-		await check("q quotes a line into the session's message", ({ draft }) => draft.startsWith("> "));
-		await page.keyboard.press(process.platform === "darwin" ? "Meta+a" : "Control+a");
-		await press("Backspace", "Escape", "Control+l");
-		await check("and back into the review", ({ here }) => here !== null);
-		await press("Space", "r", "c");
-		await check("a verdict is chosen, not sent", ({ here, verdict, text }) => {
-			return here === "section:decide" && verdict === "Request changes" && text.includes("Draft on GitHub");
+		await page.keyboard.type("Why five?");
+		await press("Escape");
+		await check("Esc keeps it too", ({ text, mode }) => text.includes("Why five?") && mode === "normal");
+		await press("g", "g");
+		await to("step:loop");
+		await press("x");
+		await check("x ticks a step off and opens the next", ({ here, open, text }) => {
+			return (
+				here === "step:dependency" &&
+				open.includes(here) &&
+				!open.includes("step:loop") &&
+				text.includes("1 step to read")
+			);
+		});
+		await press("r");
+		await check("r asks to request changes", ({ text }) =>
+			text.includes("Request changes on GitHub, with 2 comments?"),
+		);
+		await press("Enter");
+		await posted("GitHub gets it, on the lines", ({ event, comments }) => {
+			const [first, own] = comments;
+			return (
+				event === "REQUEST_CHANGES" &&
+				comments.length === 2 &&
+				first.line === 15 &&
+				own.body === "Why five?" &&
+				own.line > 0
+			);
 		});
 		await check("the settings have no mistakes", ({ problems }) => problems === "");
-	} else await page.getByRole("button", { name: "Request changes" }).last().click();
-
-	await page.getByRole("button", { name: "Reword" }).first().click();
-	await page.getByLabel("To the author").first().fill("In my own words");
-	await check("words not saved hold the decision", ({ text }) =>
-		text.includes("Save or cancel your words on finding 1"),
-	);
-	await page.getByRole("button", { name: "Save", exact: true }).first().click();
-	await check(
-		"saved, they are what goes",
-		({ text }) => text.includes("In my own words") && !text.includes("Save or cancel"),
-	);
-	await page.getByLabel("Note to the agent").fill("Thank her first");
-	await page.getByRole("button", { name: "Draft on GitHub" }).click();
-	await check("the decision shows", ({ text }) => text.includes("decided: Request changes"));
+	} else {
+		await page.getByRole("button", { name: "Request changes" }).click();
+		await page.getByRole("button", { name: "Submit" }).click();
+		await posted("GitHub gets it", ({ event, comments }) => event === "REQUEST_CHANGES" && comments.length === 1);
+	}
+	await check("what was sent shows, with its address", ({ text }) => text.includes("On GitHub: request changes"));
+	checks++;
 	for (let i = 0; i < 50 && !world.heard.some((each) => each.includes("review-decision")); i++)
 		await page.waitForTimeout(100);
-	const heard = world.heard.findLast((each) => each.includes("review-decision")) ?? "";
-	checks++;
-	if (!/verdict=\\"request-changes\\" findings=\\"1\\"/.test(heard) || !heard.includes("Thank her first")) {
-		failures++;
-		console.log(`  ✖ ${engine}: the agent hears the decision\n    ${heard}`);
-	}
+	if (!world.heard.some((each) => each.includes('github=\\"submitted\\"')))
+		fail("the agent hears of it", world.heard.at(-1));
+
+	// By pointer, as a draft, with a comment on the whole.
+	await page.getByRole("button", { name: /^Comment( m)?$/ }).click();
+	await page.getByRole("button", { name: "Keep as draft" }).click();
+	await posted("a draft has no verdict", ({ event }) => event === undefined);
+	await check("and says that only they see it", ({ text }) => text.includes("only you see it"));
 
 	await say(reviewScript(world.fork, { upTo: "made" }));
-	await check("a fork says its code waits for leave", ({ text }) => text.includes("only once you allow it"));
+	await check("a fork says what running it means", ({ text }) => text.includes("Its code runs as you"));
 	await page.getByRole("button", { name: "Allow running it" }).click();
-	await check("and that it was given", ({ text }) => text.includes("You allowed running"));
+	await check("and is quiet once allowed", ({ text }) => text !== "" && !text.includes("Its code runs as you"));
 
-	if (errors.length > 0) {
-		failures++;
-		console.log(`  ✖ ${engine}: the page reported\n    ${errors.join("\n    ")}`);
-	}
+	if (errors.length > 0) fail("the page reported", errors);
 	console.log(`${engine}: ${checks} checks`);
 	await browser.close();
 }

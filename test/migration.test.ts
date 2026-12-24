@@ -64,7 +64,7 @@ it("reads a review version 1 wrote, and asks for its decision again", async () =
 			async (host) => {
 				const page = await (await host.get(ReviewStore, {}, context)).rows.one.page({ review }, 1, context);
 				assert.deepEqual(page.items[0]?.data.parts, { ...PARTS, headThen: moved });
-				assert.deepEqual(page.items[0]?.people, { ...people, decision: null });
+				assert.deepEqual(page.items[0]?.people, { ...people, own: {}, decision: null });
 			},
 		);
 	} finally {

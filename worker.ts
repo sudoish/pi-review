@@ -29,6 +29,7 @@ import {
 	thingTools,
 	WORKSPACE_FROM,
 } from "@earendil-works/pi-roam/v1/worker/harness";
+import { LIMITS, tooLong } from "./brevity.ts";
 import {
 	type FileRow,
 	OUTPUT_MAX,
@@ -302,12 +303,19 @@ function write() {
 		name: "write",
 		description:
 			"Writes parts of a review, each given one replaced whole, the rest left as it is. People watch it fill, so write " +
-			"each part as you have it. Refused, writing nothing, for a claim called proven or failed without evidence and " +
+			"each part as you have it, in as few words as it takes: longer texts than these many characters are refused: " +
+			`${Object.entries(LIMITS)
+				.map(([what, max]) => `${what} ${max}`)
+				.join(", ")}. ` +
+			" Refused, writing nothing, for a claim called proven or failed without evidence and " +
 			"for lines outside the diff. With `phase: ready` it also looks whether the pull request has moved on. Answers " +
 			`\`{ moved }\`: its new head, an empty text where it hasn't, "unknown" where GitHub couldn't be asked (${REVIEW_FROM}).`,
 		parameters: obj({ review: ReviewId, ...PARTS }),
 		structuredOutputSchema: obj({ moved: str() }),
 		execute: async ({ review, ...parts }, api, context) => {
+			const long = tooLong(parts);
+			if (long.length > 0)
+				throw refused(`too long, so nothing was written. Say it shorter:\n- ${long.join("\n- ")}`);
 			const pr = await chord(
 				async (ctx) => (await getThingWith(ReviewKind, review, "write", ctx)).data.value.pr,
 				context,
@@ -346,8 +354,8 @@ function exportPicked() {
 	return defineTool({
 		name: "export",
 		description:
-			"After a person's decision: writes the findings they included, in their words, to the turn's comments.json, and " +
-			"review.md beside it, for `bin/review post`. Refused before a decision. Answers `{ turn, findings, person }`: the " +
+			"After a person's decision, which the page has posted to GitHub already: writes review.md and comments.json into the " +
+			"turn's folder, its record. Refused before a decision. Answers `{ turn, findings, person }`: the " +
 			`numbers to post, and those a person reworded (${REVIEW_FROM}).`,
 		parameters: obj({ review: ReviewId }),
 		structuredOutputSchema: obj({ turn: str(), findings: arr(int()), person: arr(int()) }),

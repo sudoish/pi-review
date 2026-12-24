@@ -4,7 +4,9 @@ import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, epochNow, until } from "@earendil-works/pi-roam/v1";
 import { type KindServer, kindServer, within } from "@earendil-works/pi-roam/v1/testing";
+import { tooLong } from "../brevity.ts";
 import { includedIn, isPicked, ReviewKind, wordsOf } from "../contract.ts";
+import { reviewOf } from "../github.ts";
 import { reviewPlugin } from "../plugin.ts";
 import reviewServer from "../server.ts";
 import { INPUT, PARTS } from "./example.ts";
@@ -117,18 +119,46 @@ it("keeps what a person picks and rewords apart from what the agent wrote", asyn
 		assert.deepEqual([kept.picks, kept.wording], [{ "1": false }, {}]);
 		await assert.rejects(ref.put!({ claims: [{ ...PARTS.claims![0]!, state: "pending" }] }, ctx), /pending/);
 		await ref.put!({ findings: PARTS.findings }, ctx);
-		// It lives in no session here: nobody could be told, so no decision stays.
+		// Its pull request is nowhere: what never got to GitHub is no decision.
 		await assert.rejects(
 			ref.settle!(
-				{ verdict: "approve", note: "", shown: [{ n: 1, words: "Old", mine: false }], requestId: "r1" },
+				{ verdict: "approve", as: "submit", shown: [{ n: 1, words: "Old", mine: false }], requestId: "r1" },
 				ctx,
 			),
 			/changed/,
 		);
 		const shown = includedIn(PARTS.findings!, ref.people!.value);
-		await assert.rejects(ref.settle!({ verdict: "approve", note: "", shown, requestId: "r2" }, ctx), /no session/);
+		await assert.rejects(ref.settle!({ verdict: "approve", as: "submit", shown, requestId: "r2" }, ctx), /GitHub/);
 		assert.equal(ref.people!.value.decision, null);
 	});
+});
+
+it("makes a review of what a person left in and wrote", () => {
+	const people = {
+		...{ picks: { "1": false, "2": true }, wording: { "2": "Mine" }, read: {}, mayRun: false, decision: null },
+		own: {
+			c1: { words: "On the whole" },
+			c2: { path: "a.ts", line: 9, startLine: 7, side: "old" as const, words: "Here" },
+		},
+	};
+	const included = includedIn(PARTS.findings!, people);
+	assert.deepEqual(
+		included.map(({ n }) => n),
+		[2, 101, 102],
+	);
+	const review = reviewOf(INPUT.pr, "comment", "submit", included);
+	assert.deepEqual([review.event, review.body, review.commit_id], ["COMMENT", "On the whole", INPUT.pr.head]);
+	assert.deepEqual(review.comments, [
+		{ path: "package.json", line: 4, side: "RIGHT", body: "Mine" },
+		{ path: "a.ts", line: 9, side: "LEFT", start_line: 7, start_side: "LEFT", body: "Here" },
+	]);
+	assert.equal(reviewOf(INPUT.pr, "approve", "draft", included).event, undefined);
+});
+
+it("refuses an agent's long texts, each with its length", () => {
+	assert.deepEqual(tooLong(PARTS), []);
+	const long = { ...PARTS, brief: { ...PARTS.brief!, why: "w".repeat(200) } };
+	assert.deepEqual(tooLong(long), ["brief.why: 200 characters, at most 160"]);
 });
 
 it("lets a viewer read it and nothing else", async () => {

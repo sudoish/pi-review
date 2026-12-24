@@ -5,11 +5,12 @@ import { Button } from "@earendil-works/elanor-react";
 import { codeLanguage, useCodeColors, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useMemo, useState } from "react";
 import { messages } from "./messages.ts";
+import { lineProps } from "./parts.ts";
 import type { Row, Side } from "./patch.ts";
 import styles from "./review.module.css";
 
 /** How many lines show before the rest is asked for. */
-const LINES = 160;
+const LINES = 80;
 const SIGNS = { same: " ", add: "+", remove: "−" } as const;
 
 export type Marked = { readonly side: Side; readonly from: number; readonly to: number };
@@ -54,7 +55,13 @@ export function Diff({
 					const isMarked =
 						marked !== undefined && row[marked.side] !== undefined && within(row[marked.side]!, marked);
 					return (
-						<div className={styles.line} data-change={row.change} data-marked={isMarked || undefined} key={key}>
+						<div
+							className={styles.line}
+							data-change={row.change}
+							data-marked={isMarked || undefined}
+							key={key}
+							{...lineProps(path, row.old, row.new)}
+						>
 							<span className={styles.number}>{number}</span>
 							<span aria-hidden="true" className={styles.sign}>
 								{SIGNS[row.change]}

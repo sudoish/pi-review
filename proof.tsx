@@ -11,12 +11,13 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
-import type { Evidence, ReviewData } from "./contract.ts";
+import type { Evidence } from "./contract.ts";
 import { Fold } from "./fold.tsx";
 import { useContent } from "./loaded.ts";
 import { messages } from "./messages.ts";
 import styles from "./review.module.css";
-import type { Read } from "./view-types.ts";
+import { Row } from "./rows.tsx";
+import type { Read, Shown } from "./view-types.ts";
 
 const STATE = {
 	pending: { icon: MoreHorizIcon, tone: "plain" },
@@ -25,83 +26,61 @@ const STATE = {
 	unproven: { icon: InfoIcon, tone: "look" },
 } as const;
 /** The last lines of an output that show before the rest is asked for. */
-const TAIL = 12;
+const TAIL = 8;
 /** What makes a command answer success whatever happened. */
 const MASKS = /\|\|\s*(?:true|:|echo|exit 0)|;\s*(?:true|exit 0)\s*$|set \+o pipefail/;
 
-export function Proof({
-	data,
-	read,
-	isOpen,
-	setOpen,
-}: {
-	readonly data: ReviewData;
-	readonly read: Read;
-	readonly isOpen: (key: string, otherwise: boolean) => boolean;
-	readonly setOpen: (key: string, open: boolean) => void;
-}) {
+export function Proof({ shown }: { readonly shown: Shown }) {
 	const { t } = useMessages(messages);
-	const { claims = [] } = data.parts;
+	const { data, read, isOpen, setOpen } = shown;
+	const { claims } = data.parts;
 	const byId = new Map(data.evidence.map((each) => [each.id, each]));
-	const used = new Set(claims.flatMap(({ evidence }) => evidence));
-	const others = data.evidence.filter(({ id }) => !used.has(id));
+	const count = (state: string) => claims?.filter((each) => each.state === state).length ?? 0;
+	const [proven, failed, left] = [count("proven"), count("failed"), count("unproven") + count("pending")];
+	const answer = [
+		...(failed > 0 ? [t("someFailed", failed)] : []),
+		...(proven > 0 ? [t("someProven", proven)] : []),
+		...(left > 0 ? [data.parts.phase === "ready" ? t("someLeft", left) : t("someToTry", left)] : []),
+	].join(", ");
 	return (
-		<>
-			<p className={styles.quiet}>
-				{claims.length === 0
-					? t("noClaims")
-					: t(
-							"proofLead",
-							claims.filter(({ state }) => state === "proven" || state === "failed").length,
-							claims.length,
-							data.pr.head.slice(0, 9),
-						)}
-			</p>
+		<Row
+			answer={claims && answer}
+			id="proof"
+			name={t("proof")}
+			shown={shown}
+			tone={failed > 0 ? "bad" : left > 0 ? (data.parts.phase === "ready" ? "look" : "plain") : "good"}
+		>
 			<ul className={styles.list}>
-				{claims.map(({ id, claim, state, evidence, note }) => {
+				{claims?.map(({ id, claim, state, evidence, note }) => {
 					const { icon: Icon, tone } = STATE[state];
 					const key = `claim:${id}`;
 					return (
 						<Fold
 							head={
 								<>
-									<span className={styles.foldTitle}>{claim}</span>
-									<span className={styles.state} data-tone={tone}>
-										<Icon aria-hidden="true" />
-										{t(state)}
-									</span>
+									<Icon aria-label={t(state)} className={styles.mark} data-tone={tone} />
+									<span className={styles.answer}>{claim}</span>
 								</>
 							}
 							id={id}
 							key={id}
 							kind="claim"
 							onOpen={(open) => setOpen(key, open)}
-							open={isOpen(key, state === "failed")}
+							open={isOpen(key)}
 						>
-							{note === undefined ? null : <p className={styles.prose}>{note}</p>}
-							{evidence.length === 0 && note !== undefined ? null : (
+							{note === undefined ? null : <p className={styles.quiet}>{note}</p>}
+							{evidence.length === 0 ? null : (
 								<Recorded
-									failed={state === "failed"}
 									evidence={evidence.flatMap((each) => byId.get(each) ?? [])}
+									failed={state === "failed"}
 									read={read}
 								/>
 							)}
 						</Fold>
 					);
 				})}
-				{others.length === 0 ? null : (
-					<Fold
-						head={<span className={styles.foldTitle}>{t("otherEvidence")}</span>}
-						id="others"
-						kind="claim"
-						onOpen={(open) => setOpen("claim:others", open)}
-						open={isOpen("claim:others", false)}
-					>
-						<Recorded evidence={others} read={read} />
-					</Fold>
-				)}
 			</ul>
-		</>
+		</Row>
 	);
 }
 
@@ -142,14 +121,14 @@ function Record({
 	readonly when: Evidence["at"] | undefined;
 }) {
 	const { t } = useMessages(messages);
-	const { id, kind, title, at, command, exit, ms = 0, edited, lines = 0 } = evidence;
+	const { id, kind, title, at, command, exit, edited, lines = 0 } = evidence;
 	const content = useContent(read, id);
 	const [whole, setWhole] = useState(false);
 	const all = content.value?.split("\n") ?? [];
 	const shown = whole ? all : all.slice(-TAIL);
 	const facts = [
 		...(at === "base" && when === undefined ? [t("atBase")] : []),
-		...(exit === undefined ? [] : [t("exit", exit), t("seconds", (ms / 1000).toFixed(ms < 10_000 ? 1 : 0))]),
+		...(exit === undefined || exit === 0 ? [] : [t("exit", exit)]),
 		...(edited ? [t("edited")] : []),
 		...(command !== undefined && MASKS.test(command) ? [t("masked")] : []),
 	];

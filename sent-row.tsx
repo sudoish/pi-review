@@ -36,7 +36,7 @@ export function DecisionBody({ entry, session }: EntryRendererProps<DecisionSent
 	return (
 		<On name={name} review={review} session={session}>
 			<span>{t("sentVerdict", t(verdict), findings)}</span>
-			{note === "" ? null : <span className={styles.comment}>{note}</span>}
+			{note === "" ? null : <span className={styles.said}>{note}</span>}
 		</On>
 	);
 }

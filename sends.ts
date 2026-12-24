@@ -82,16 +82,16 @@ export function decisionText({
 	pr,
 	verdict,
 	findings,
-	note,
+	posted,
 }: {
 	readonly review: ReviewId;
 	readonly pr: PullRequest;
 	readonly verdict: Verdict;
 	readonly findings: readonly number[];
-	readonly note: string;
+	readonly posted: { readonly url: string; readonly as: string };
 }): string {
-	const head = `<review-decision review="${escaped(review)}" pr="${escaped(`${pr.repo}#${pr.number}`)}" verdict="${verdict}" findings="${findings.join(",")}">`;
-	return `${head}\n${note === "" ? "" : `<note>${escaped(note)}</note>\n`}</review-decision>`;
+	const head = `<review-decision review="${escaped(review)}" pr="${escaped(`${pr.repo}#${pr.number}`)}" verdict="${verdict}" findings="${findings.join(",")}" github="${posted.as}" url="${escaped(posted.url)}">`;
+	return `${head}</review-decision>`;
 }
 
 export const leaveText = (review: ReviewId): string =>

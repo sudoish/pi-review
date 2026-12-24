@@ -49,13 +49,12 @@ export const INPUT: Static<typeof ReviewInput> = {
 export const PARTS: Parts = {
 	phase: "ready",
 	brief: {
-		change:
-			"A webhook delivery that gets a 429 is tried again, up to five times with growing waits, instead of being dropped.",
-		why: "Receivers behind strict rate limits lost events during bursts, and nobody noticed until data was missing.",
+		change: "Webhook deliveries that hit a rate limit are retried up to five times instead of dropped.",
+		why: "Rate limited receivers lost events in bursts, and nobody noticed until data was missing.",
 		source: "HOOKS-118",
 		how: [
-			"The client itself loops around the request, so every caller gets the retry.",
-			"Only a 429 is retried. Any other failure is thrown at once, as before.",
+			"The client loops around the request, so every caller gets it.",
+			"Only a 429 is retried. Anything else still fails at once.",
 		],
 		fit: "partly",
 		unmentioned: ["Adds the sleep package as a dependency."],
@@ -73,7 +72,7 @@ export const PARTS: Parts = {
 			claim: "A 500 still fails at once.",
 			state: "failed",
 			evidence: ["e3"],
-			note: "It fails at once, but the event is delivered twice when the receiver answers 500 after storing it.",
+			note: "It fails at once, but the event is lost.",
 		},
 		{
 			id: "burst",
@@ -85,10 +84,10 @@ export const PARTS: Parts = {
 	],
 	path: {
 		judgment: "concerns",
-		because: "The client is the right layer, but waiting inside the request holds a worker for up to 31 seconds.",
+		because: "Right layer, but waiting in the request holds a worker for up to 31 seconds.",
 		options: [
 			{
-				option: "Put the event back on the queue with a delay",
+				option: "put the event back on the queue with a delay",
 				tradeoff: "No worker waits and it survives a restart, for a new queue setting.",
 				better: true,
 			},
@@ -97,7 +96,7 @@ export const PARTS: Parts = {
 	risk: {
 		raise: {
 			level: "high",
-			because: "Every delivery goes through this client, and a slow receiver can take all the workers.",
+			because: "Every delivery goes through this client",
 		},
 		worst: "One rate limited receiver blocks the delivery workers, and webhooks stop for everyone.",
 		undo: { how: "revert", because: "Nothing is stored and no contract changes." },
@@ -115,7 +114,7 @@ export const PARTS: Parts = {
 		{
 			id: "loop",
 			title: "The retry loop",
-			text: "Each round sends the request again and waits twice as long. Check what happens on the last round: it waits 16 seconds and then gives up without trying again.",
+			text: "Each round waits twice as long. Look at the last one: it waits 16 seconds, then gives up.",
 			attention: "close",
 			files: [{ path: "src/webhook-client.ts", from: 10, to: 20 }],
 		},
@@ -132,8 +131,7 @@ export const PARTS: Parts = {
 			n: 1,
 			severity: "blocking",
 			title: "The last wait is for nothing",
-			detail:
-				"On the fifth round the loop waits 16 seconds and then throws. A receiver that never recovers holds the worker for 31 seconds, 16 of them for no try.",
+			detail: "After the fifth try it still waits 16 seconds, then throws. Skip the wait on the last round.",
 			comment:
 				"Could we skip the wait after the last attempt? Right now a receiver that never recovers holds the worker 16 seconds longer for nothing.",
 			path: "src/webhook-client.ts",

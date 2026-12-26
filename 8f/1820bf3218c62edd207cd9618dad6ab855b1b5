@@ -1,0 +1,46 @@
+CHANGELOG.md
+  h_8a472ace01776f 6-7
+README.md
+  h_8a472ace01776f 39-67,93,120
+github.ts
+  h_8a472ace01776f 8-9,63-149
+messages.ts
+  h_8a472ace01776f 200
+package.json
+  h_8a472ace01776f 26-27
+programs.ts
+  h_8a472ace01776f 1-57
+queue-contract.ts
+  h_8a472ace01776f 1-49
+queue-rules.ts
+  h_8a472ace01776f 1-228
+queue.ts
+  h_8a472ace01776f 1-495
+rules-file.ts
+  h_8a472ace01776f 1-25
+server.ts
+  h_8a472ace01776f 29-30,45,113-127,153,157-158
+settings.ts
+  h_8a472ace01776f 3,11-12,16-17,37-38
+store.ts
+  h_8a472ace01776f 45,70-72,135-140,172,205,236-244
+test/browser/queue.mjs
+  h_8a472ace01776f 1-123
+test/browser/world.mjs
+  h_8a472ace01776f 27-29,35-36,117-121,138-139,143-144,147-148,160,171-177,183-193,244-246,260-282,302-322
+test/queue.test.ts
+  h_8a472ace01776f 1-208
+worker.ts
+  h_8a472ace01776f 50,62,412-431
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8f1820bf3218c62edd207cd9618dad6ab855b1b5",
+  "prompts": {},
+  "humans": {
+    "h_8a472ace01776f": {
+      "author": "Thiago Pacheco <hi@sudoish.com>"
+    }
+  }
+}

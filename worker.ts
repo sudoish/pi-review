@@ -47,6 +47,7 @@ import type { Diagram } from "./diagram/shape.ts";
 import { INSTRUCTIONS } from "./instructions.ts";
 import { type Env, forEvidence, git, output, pictureType, ran, withoutSecrets, written } from "./machine.ts";
 import { changesOf, hunksOf } from "./patch.ts";
+import { Named, QueueDesk, QueueState } from "./queue-contract.ts";
 import { reviewFile } from "./turn-files.ts";
 
 const REVIEW_FROM = `\`review\` from ${agentTool(Workspace.name, "things")} or make's answer`;
@@ -58,7 +59,7 @@ export default defineFacet((_host, self) => {
 			"Pull request reviews that prove the change by running it, then guide a person to a decision. Read this " +
 			"namespace's instructions before the first one.",
 		instructions: INSTRUCTIONS,
-		tools: ({ here }) => [make(here), prove(), picture(), write(), read(), exportPicked()],
+		tools: ({ here }) => [make(here), prove(), picture(), write(), read(), exportPicked(), queue()],
 	});
 });
 
@@ -406,5 +407,25 @@ function exportPicked() {
 				person: findings.filter(({ mine }) => mine).map(({ n }) => n),
 			});
 		},
+	});
+}
+
+function queue() {
+	return defineTool({
+		name: "queue",
+		description:
+			"The review queue, which gives each pull request that wants the person's review a session of its own: what is in " +
+			"it and where each stands. `add` (addresses, or `repo#number`) puts pull requests in to be reviewed however large, " +
+			"even one reviewed before; `look` looks for new ones now. Either only when the person asked. Reviews start " +
+			"at once, as there is room. Answers `{ off, looked, problem?, rows }`; `off` says why it is off.",
+		parameters: obj({ add: opt(Named), look: opt(bool()) }),
+		structuredOutputSchema: QueueState,
+		execute: async ({ add = [], look = false }, _api, context) =>
+			answered(
+				await chord(async (ctx) => {
+					const desk = await ctx.get(QueueDesk, {});
+					return add.length > 0 || look ? desk.look({ add }, ctx) : desk.seen({}, ctx);
+				}, context),
+			),
 	});
 }

@@ -42,6 +42,7 @@ import { DATA_V1, DATA_V2, PEOPLE_V1, PEOPLE_V2 } from "./stored.ts";
 
 const NOBODY_YET: People = { picks: {}, wording: {}, read: {}, mayRun: false, own: {}, decision: null };
 const EVIDENCE_COUNT_MAX = 80;
+const CLAIM_MS = 3 * 60_000;
 
 const OfReview = obj({ review: ReviewId });
 /** One thing a person did. */
@@ -66,6 +67,9 @@ export const ReviewStore = reviewPlugin.local("store", {
 		patch: method(obj({ review: ReviewId, path: str() }), obj({ patch: str() })),
 		content: method(obj({ review: ReviewId, evidence: str() }), obj({ content: str() })),
 		clear: method(OfReview),
+		/** Takes the review for one decision; false: another is on its way. It ends by itself after three minutes. */
+		claim: method(OfReview, bool()),
+		unclaim: method(OfReview),
 	},
 });
 
@@ -128,6 +132,12 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		const reviews = self.table(Reviews);
 		const patches = self.table(Patches);
 		const contents = self.table(Contents);
+		/** Until when each is taken: past every call a decision makes, so one cut off keeps nobody out for long. */
+		const claimed = new Map<ReviewId, number>();
+		const isTaken = (review: ReviewId) => (claimed.get(review) ?? 0) > Date.now();
+		const free = (review: ReviewId) => {
+			if (isTaken(review)) throw refused("it is being decided right now");
+		};
 		return {
 			rows: self.queries(
 				reviews,
@@ -159,6 +169,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				self.tx(async (tx) => {
 					const row = await tx.get(reviews, { review });
 					if (row === undefined) throw refused("it is gone");
+					free(review);
 					const next: Parts = { ...row.data.parts, ...parts };
 					const wanted = [
 						...(parts.findings ?? []).flatMap(({ path }) => (path === undefined ? [] : [path])),
@@ -191,6 +202,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				self.tx(async (tx) => {
 					const row = await tx.get(reviews, { review });
 					if (row === undefined) throw refused("it is gone");
+					if (deed.decision === undefined) free(review);
 					const people: People = { ...row.people };
 					const { pick, word, tick, remark, mayRun, decision } = deed;
 					if (pick !== undefined) people.picks = { ...people.picks, [pick.finding]: pick.picked };
@@ -221,6 +233,15 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					if (row === undefined) throw refused(`no evidence ${evidence}`);
 					return { content: row.content };
 				}, ctx),
+			claim: async ({ review }) => {
+				if (isTaken(review)) return false;
+				claimed.set(review, Date.now() + CLAIM_MS);
+				return true;
+			},
+			unclaim: async ({ review }) => {
+				claimed.delete(review);
+				return null;
+			},
 			clear: ({ review }, ctx) =>
 				self.tx(async (tx) => {
 					tx.deleteWhere(patches, (row) => eq(row.review, review));

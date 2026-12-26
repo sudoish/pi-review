@@ -1,16 +1,14 @@
 // A person's decision on GitHub, posted by the server with their `gh` sign-in, never by an agent: the comments are the
 // ones they had before them, at the commit they reviewed. Refused where the pull request has moved on or closed since.
 
-import { spawn } from "node:child_process";
 import { invalid } from "@earendil-works/pi-roam/v1";
 import type { Included, PullRequest, Verdict } from "./contract.ts";
 import { isPlaced } from "./message.ts";
 import { messages } from "./messages.ts";
+import { runProgram } from "./programs.ts";
+import type { ChangedFile } from "./stakes.ts";
 
 const EVENTS = { approve: "APPROVE", comment: "COMMENT", "request-changes": "REQUEST_CHANGES" } as const;
-/** Where `gh` is when an app, not a shell, started Pi. */
-const PLACES = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"];
-const LIMIT_MS = 30_000;
 
 /** What GitHub gets for a decision: `message`, which holds the comments on the whole, and the others on their lines. */
 export function reviewOf(
@@ -62,31 +60,93 @@ export async function post(
 	return { url: made.html_url, as: made.state === "PENDING" ? "draft" : "submitted" };
 }
 
-function gh<T>(args: readonly string[], input: string): Promise<T> {
-	return new Promise((done, failed) => {
-		const refuse = (why: string) =>
-			failed(invalid("args", `review: GitHub: ${why}`, { message: messages.message("github", why) }));
-		const PATH = [process.env.PATH, ...PLACES].filter(Boolean).join(":");
-		const program = spawn("gh", args, { env: { ...process.env, PATH }, timeout: LIMIT_MS });
-		let [out, err] = ["", ""];
-		program.stdout.on("data", (chunk) => {
-			out += chunk;
-		});
-		program.stderr.on("data", (chunk) => {
-			err += chunk;
-		});
-		program.once("error", () => refuse("gh isn't installed here"));
-		program.once("close", (code) => {
-			if (code !== 0) return refuse(reasonIn(out) ?? (err.trim().split("\n")[0] || "it didn't answer"));
-			try {
-				done(JSON.parse(out) as T);
-			} catch {
-				refuse("its answer couldn't be read");
-			}
-		});
-		program.stdin.on("error", () => undefined);
-		program.stdin.end(input);
-	});
+/** A pull request as GitHub has it now, and the person's own reviews of it, the oldest first. */
+export type Live = {
+	readonly state: string;
+	readonly head: string;
+	readonly base: string;
+	readonly fork: boolean;
+	readonly mine: readonly {
+		readonly state: string;
+		readonly head: string | undefined;
+		readonly at: number;
+		readonly url: string;
+	}[];
+};
+
+const LIVE = `query($owner: String!, $name: String!, $number: Int!, $me: String!) { repository(owner: $owner, name: $name) {
+	pullRequest(number: $number) { state headRefOid baseRefName isCrossRepository
+		reviews(last: 100, author: $me) { nodes { viewerDidAuthor state submittedAt url commit { oid } } } } } }`;
+
+export async function liveOf(repo: string, number: number): Promise<Live> {
+	type Node = {
+		viewerDidAuthor: boolean;
+		state: string;
+		submittedAt: string | null;
+		url: string;
+		commit: { oid: string } | null;
+	};
+	type Answer = {
+		data: {
+			repository: {
+				pullRequest: {
+					state: string;
+					headRefOid: string;
+					baseRefName: string;
+					isCrossRepository: boolean;
+					reviews: { nodes: Node[] };
+				};
+			};
+		};
+	};
+	// Asked for each time: under another sign-in the reviews would be somebody else's.
+	const { login } = await gh<{ login: string }>(["api", "user"], "");
+	const [owner, name] = repo.split("/");
+	const params = [
+		"-F",
+		`owner=${owner}`,
+		"-F",
+		`name=${name}`,
+		"-F",
+		`number=${number}`,
+		"-f",
+		`me=${login}`,
+		"-f",
+		`query=${LIVE}`,
+	];
+	const { data } = await gh<Answer>(["api", "graphql", ...params], "");
+	const { state, headRefOid, baseRefName, isCrossRepository, reviews } = data.repository.pullRequest;
+	const mine = reviews.nodes
+		.filter(({ viewerDidAuthor }) => viewerDidAuthor)
+		.map((each) => ({
+			...{ state: each.state, head: each.commit?.oid, url: each.url },
+			at: each.submittedAt === null ? 0 : Date.parse(each.submittedAt),
+		}));
+	return { state, head: headRefOid, base: baseRefName, fork: isCrossRepository, mine };
+}
+
+/** The files pull request `number` changes, as GitHub lists them. */
+export async function filesOf(repo: string, number: number): Promise<ChangedFile[]> {
+	type Row = { filename: string; previous_filename?: string; additions: number; deletions: number };
+	const path = `repos/${repo}/pulls/${number}/files?per_page=100`;
+	const pages = await gh<Row[][]>(["api", "--paginate", "--slurp", path], "");
+	return pages.flat().map(({ filename, previous_filename: from, additions, deletions }) => ({
+		...{ path: filename, additions, deletions },
+		...(from === undefined ? {} : { from }),
+	}));
+}
+
+async function gh<T>(args: readonly string[], input: string): Promise<T> {
+	const refuse = (why: string) =>
+		invalid("args", `review: GitHub: ${why}`, { message: messages.message("github", why) });
+	const { code, out, err } = await runProgram(["gh", ...args], { input });
+	if (code === undefined) throw refuse("gh isn't installed here");
+	if (code !== 0) throw refuse(reasonIn(out) ?? (err.trim().split("\n")[0] || "it didn't answer"));
+	try {
+		return JSON.parse(out) as T;
+	} catch {
+		throw refuse("its answer couldn't be read");
+	}
 }
 
 /** GitHub's own words for a refusal, from the body `gh api` prints. */

@@ -24,12 +24,16 @@ const PLUGIN = fileURLToPath(new URL("../../", import.meta.url));
 const PI = join(PLUGIN, "node_modules/@earendil-works/pi-roam/dist/pi-roam.js");
 export const VIM = process.env.PI_VIM;
 
+/** What the queue's agents do, by pull request address: a "Run: " message. */
+const REVIEWS = new Map();
+
 /** The code in a message that begins with "Run: ", for the agent's script tool; `undefined`: just words. */
 function codeIn(body) {
 	const last = JSON.parse(body).messages.at(-1);
 	if (last?.role !== "user") return undefined;
 	const parts = typeof last.content === "string" ? [last.content] : last.content.map(({ text }) => text ?? "");
-	return parts.map((part) => /^Run: ([\s\S]+)$/.exec(part)?.[1]).find((code) => code !== undefined);
+	const asked = parts.map((part) => REVIEWS.get(/Proof-review (https:\S+)/.exec(part)?.[1]) ?? part);
+	return asked.map((part) => /^Run: ([\s\S]+)$/.exec(part)?.[1]).find((code) => code !== undefined);
 }
 
 /** An OpenAI-compatible model on a free port; `heard`: every request's last message. */
@@ -110,10 +114,11 @@ try {
 `;
 
 /** A repository with the example's change on top of its base, and the turn prepared for it. */
-function prepare(root, fork) {
-	const worktree = join(root, fork ? "fork" : "hooks");
-	const before = join(root, fork ? "fork-before" : "hooks-before");
-	const turn = join(root, fork ? "02-fork" : "01-turn");
+function prepare(root, { fork = false, plain = false } = {}) {
+	const name = fork ? "fork" : plain ? "plain" : "hooks";
+	const worktree = join(root, name);
+	const before = join(root, `${name}-before`);
+	const turn = join(root, `01-${name}`);
 	mkdirSync(join(worktree, "src"), { recursive: true });
 	mkdirSync(turn);
 	const git = (...args) =>
@@ -130,14 +135,17 @@ function prepare(root, fork) {
 	git("commit", "-qm", "base");
 	const base = git("rev-parse", "HEAD");
 	write("src/webhook-client.ts", HEAD + AFTER + TAIL);
-	write("package.json", '{\n\t"name": "hooks",\n\t"type": "module",\n\t"dependencies": { "sleep": "1.0.0" }\n}\n');
+	if (!plain)
+		write("package.json", '{\n\t"name": "hooks",\n\t"type": "module",\n\t"dependencies": { "sleep": "1.0.0" }\n}\n');
 	git("commit", "-qam", "retry");
 	const head = git("rev-parse", "HEAD");
 	git("worktree", "add", "-q", "--detach", before, base);
+	const pr = plain ? 43 : 42;
+	const url = `https://github.com/acme/hooks/pull/${pr}`;
 	const facts = {
 		github: "acme/hooks",
-		pr: 42,
-		url: "https://github.com/acme/hooks/pull/42",
+		pr,
+		url,
 		title: "Retry webhook deliveries when the receiver is rate limited",
 		author: "mira",
 		base: "main",
@@ -149,7 +157,7 @@ function prepare(root, fork) {
 	const front = Object.entries(facts).map(([name, value]) => `${name}: ${value}`);
 	writeFileSync(join(turn, "context.md"), `---\n${front.join("\n")}\n---\n`);
 	writeFileSync(join(turn, "pr.json"), JSON.stringify({ isCrossRepository: fork }));
-	return { worktree, before, turn, head };
+	return { worktree, before, turn, head, pr, url, title: facts.title };
 }
 
 export async function startWorld() {
@@ -160,15 +168,29 @@ export async function startWorld() {
 	const github = join(root, "github");
 	mkdirSync(github);
 	const gh = `#!/bin/sh
-if [ "$1" = pr ]; then printf '{"state":"OPEN","isCrossRepository":false,"headRefOid":"%s"}' "$(cat ${github}/head)"; exit; fi
+if [ "$1" = pr ]; then printf '{"state":"OPEN","isCrossRepository":false,"headRefOid":"%s"}' "$(cat ${github}/head-$3)"; exit; fi
+case "$*" in
+"api user") printf '{"login":"me"}'; exit;;
+*graphql*) for each in "$@"; do case "$each" in number=*) n=\${each#number=};; esac; done
+  printf '{"data":{"repository":{"pullRequest":{"state":"OPEN","headRefOid":"%s","baseRefName":"main","isCrossRepository":false,"reviews":{"nodes":[]}}}}}' "$(cat ${github}/head-$n)"; exit;;
+*pulls/43/files*) printf '[[{"filename":"src/webhook-client.ts","additions":7,"deletions":2}]]'; exit;;
+esac
 cat > ${github}/posting
 state=APPROVED; grep -q '"event"' ${github}/posting || state=PENDING
 mv ${github}/posting ${github}/posted.json
 printf '{"html_url":"https://github.com/acme/hooks/pull/42#pullrequestreview-1","state":"%s"}' $state
 `;
-	writeFileSync(join(github, "gh"), gh);
-	chmodSync(join(github, "gh"), 0o755);
-	const env = { ...process.env, HOME: home, PATH: `${github}:${process.env.PATH}` };
+	// What the review queue runs: its look, and a notification, a line each.
+	const programs = {
+		gh,
+		"terminal-notifier": `#!/bin/sh\nprintf '%s | %s\\n' "$2" "$4" >> ${github}/notified\n`,
+		look: `#!/bin/sh\ncat ${github}/wanted.json\n`,
+	};
+	for (const [name, text] of Object.entries(programs)) {
+		writeFileSync(join(github, name), text);
+		chmodSync(join(github, name), 0o755);
+	}
+	const env = { ...process.env, SUDOISH_REVIEW_TURN_MS: "500", HOME: home, PATH: `${github}:${process.env.PATH}` };
 	for (const name of ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]) delete env[name];
 	const heard = [];
 	const model = await startModel(heard);
@@ -219,8 +241,9 @@ printf '{"html_url":"https://github.com/acme/hooks/pull/42#pullrequestreview-1",
 		throw error;
 	}
 	const origin = new URL(link).origin;
-	const change = prepare(root, false);
-	writeFileSync(join(github, "head"), change.head);
+	const change = prepare(root);
+	const plain = prepare(root, { plain: true });
+	for (const { pr, head } of [change, plain]) writeFileSync(join(github, `head-${pr}`), head);
 	const file = join(github, "posted.json");
 	return {
 		/** What GitHub got last, once; `undefined`: nothing since. */
@@ -234,7 +257,29 @@ printf '{"html_url":"https://github.com/acme/hooks/pull/42#pullrequestreview-1",
 		said: () => said,
 		keys: join(pi, "sudoish.vim.json"),
 		change,
-		fork: prepare(root, true),
+		plain,
+		fork: prepare(root, { fork: true }),
+		/** Turns the review queue on for `project`, finding `wanted`, each reviewed by its script. */
+		queue: (project, wanted) => {
+			for (const { url, script } of wanted) if (script) REVIEWS.set(url, script);
+			writeFileSync(join(github, "wanted.json"), JSON.stringify(wanted.map(({ script: _, ...pr }) => pr)));
+			const automatic = {
+				project,
+				look: [join(github, "look")],
+				approve: true,
+				days: [0, 1, 2, 3, 4, 5, 6],
+				from: 0,
+				to: 24,
+			};
+			writeFileSync(join(pi, "sudoish.review.json"), JSON.stringify({ automatic }), { mode: 0o600 });
+		},
+		/** Sets what new sessions start with. */
+		defaults: (value) =>
+			writeFileSync(join(pi, "pi.json"), JSON.stringify({ kinds: { "pi.sessions.defaults": { value } } }), {
+				mode: 0o600,
+			}),
+		/** What was notified, a line each. */
+		notified: () => (existsSync(join(github, "notified")) ? readFileSync(join(github, "notified"), "utf8") : ""),
 		open: async (engine, options = {}) => {
 			const browser = await (engine === "webkit" ? webkit : chromium).launch();
 			const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, ...options });
@@ -253,8 +298,28 @@ printf '{"html_url":"https://github.com/acme/hooks/pull/42#pullrequestreview-1",
 
 /** What the agent does for a whole review of `change`, as a message to the demo model. */
 export function reviewScript({ turn, before }, { upTo = "ready", drawn = false } = {}) {
-	const T = "tools.sudoish__review__review__";
 	const parts = structuredClone(drawn ? { ...PARTS, diagram: DIAGRAM } : PARTS);
+	return scriptOf(turn, before, parts, upTo);
+}
+
+/** The same for a change with nothing to it: low stakes, all of it held, no comments. */
+export function plainScript({ turn, before }) {
+	const { raise: _, ...risk } = PARTS.risk;
+	const claims = [{ ...PARTS.claims[0], state: "proven", evidence: ["e2"] }];
+	return scriptOf(turn, before, {
+		...PARTS,
+		brief: { ...PARTS.brief, fit: "matches" },
+		claims: claims.map(({ note: __, ...claim }) => claim),
+		path: { ...PARTS.path, judgment: "sound" },
+		risk: { ...risk, undo: { ...risk.undo, how: "revert" } },
+		steps: [{ ...PARTS.steps[0], id: "all", files: [{ path: "src/webhook-client.ts" }], attention: "skim" }],
+		findings: [],
+		proposal: { verdict: "approve", because: "It holds." },
+	});
+}
+
+function scriptOf(turn, before, parts, upTo = "ready") {
+	const T = "tools.sudoish__review__review__";
 	// The example's third finding line, where this repository has it.
 	return `Run: const { review } = await ${T}make({ turn: ${JSON.stringify(turn)} });
 await tools.pi__things__workspace__open({ thing: review });

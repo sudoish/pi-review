@@ -36,6 +36,35 @@ reviews made after you save:
 }
 ```
 
+## The review queue
+
+It looks for pull requests that want your review, gives each a session of its own whose agent makes the review, and notifies
+you on your Mac when one is ready. Submit it, and its session is archived. It is off until `sudoish.review.json` has:
+
+```jsonc
+"automatic": {
+	"project": "01a2…", // the id of the project its sessions go in
+	"look": ["~/dev/meta-work-n8n/bin/review", "queue"], // prints the pull requests wanted, as JSON (queue-rules.ts, Wanted)
+	"approve": true, // approve over the bar by itself; false when left out
+	"every": 15, "days": [1, 2, 3, 4, 5], "from": 8, "to": 19, // minutes, days (0 is Sunday) and hours to start in
+	"atOnce": 2, // reviews running at once
+	"maxLines": 6000 // larger ones wait until you ask for them
+}
+```
+
+- **It approves by itself** only a review with low stakes, not raised, where every claim was proven by running it, the approach
+  is sound, the description matches, it is easy to undo, there is no comment of any kind, it is no fork and GitHub confirms
+  its commit is still the newest. The server checks that and posts it, never the agent. What a claim's result means is still the
+  agent's word. Before it posts, the server asks GitHub: it holds back where you reviewed that commit there or last asked for changes,
+  and works the stakes out again from GitHub's own list of files. One whose outcome isn't known is looked up, never sent again.
+  With a problem in `sudoish.review.json` it approves nothing. An agent with your `gh` sign-in is held to this only by its
+  instructions, not by the plugin.
+- A commit is reviewed once. New commits on one you haven't decided are reviewed in the same session, once two looks in a row
+  found the same commit.
+- A session is archived too when its pull request was merged or closed before you decided, or your verdict is on GitHub already.
+- Ask any agent for the queue, to look now, or to add a pull request, whatever its size or the hour.
+- Your Mac has to be awake with Pi running. It runs teammates' code as you, with nobody watching; a fork's waits for you.
+
 ## How it fits
 
 Where several parts interact, the agent draws them: a map of the running parts and what travels between them, and each
@@ -61,7 +90,7 @@ true, nothing checks, and the page says so.
 - Your words for a comment are kept beside the agent's, never over them.
 - **It is no sandbox.** Proving a pull request runs its code as you. A fork's runs only after you press **Allow running it**.
 
-- Only you post: your two presses do, with your `gh` sign-in, from the server and never from an agent, and only while the pull
+- Only you post, or the queue where you let it approve: your two presses do, with your `gh` sign-in, from the server and never from an agent, and only while the pull
   request is still at the commit you reviewed. `Keep as draft` leaves it for you to submit on GitHub.
 
 ## Keys
@@ -88,6 +117,7 @@ Each is a command in Cmd+K too, and a button. More in [`examples/vim-keys.jsonc`
 ```sh
 npm install --ignore-scripts
 npm run check && npm test
+npm run test:queue # the review queue on a throwaway Pi
 PI_VIM=~/dev/pi-vim npm run test:browser   # a whole review on a throwaway Pi, in WebKit and Chromium
 ```
 

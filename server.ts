@@ -9,18 +9,14 @@ import {
 	epochNow,
 	forbidden,
 	invalid,
-	map,
 	method,
 	obj,
 	str,
-	unknown,
 	until,
 } from "@earendil-works/pi-roam/v1";
 import {
 	ConfigFiles,
-	type ConfigState,
 	configFile,
-	defineConfigFile,
 	Gives,
 	ServerRuntime,
 	thingServer,
@@ -30,31 +26,12 @@ import { DecisionEntry, FileRow, type Included, includedIn, LeaveEntry, ReviewKi
 import { post } from "./github.ts";
 import { messages } from "./messages.ts";
 import { reviewPlugin } from "./plugin.ts";
+import { Queue, serveQueue } from "./queue.ts";
+import { contentOf, REPORTER, RulesFile } from "./rules-file.ts";
 import { decisionText, leaveText, sayInSession } from "./sends.ts";
 import { settingsOf } from "./settings.ts";
 import { stakesOf } from "./stakes.ts";
 import { ReviewStore, serveStore } from "./store.ts";
-
-const NAME = "sudoish.review.json";
-const REPORTER = reviewPlugin.id("rules");
-type Raw = Record<string, unknown>;
-
-const RulesFile = defineConfigFile({
-	name: NAME,
-	format: "jsonc",
-	schema: map(unknown()),
-	display: { "/rules": "present", "/size": "present", "/defaults": "present" },
-	reporters: [REPORTER],
-});
-
-/** The file's content: the Pi's, else the device policy's; the last good one while it can't be read. */
-function contentOf(state: ConfigState<Raw, Raw>): Raw | undefined {
-	for (const layer of [state.layers.pi, state.layers.admin]) {
-		if (layer.kind === "read") return layer.value;
-		if (layer.kind === "unreadable" && layer.held !== undefined) return layer.held.value;
-	}
-	return undefined;
-}
 
 /** The stakes of a change, by the rules as the file has them now. */
 const StakesRules = reviewPlugin.local("stakes-rules", {
@@ -65,6 +42,7 @@ const StakesRules = reviewPlugin.local("stakes-rules", {
 
 export default defineFacet((host, self) => {
 	serveStore(host);
+	serveQueue(host);
 	self.contribute(ConfigFiles, [RulesFile]);
 	contribute(host, REPORTER, (own) => {
 		const file = configFile(own, RulesFile);
@@ -132,15 +110,21 @@ export default defineFacet((host, self) => {
 				settle: async ({ verdict, as, shown, message, requestId }, ctx) => {
 					if (ctx.principal?.kind !== "person") throw forbidden("review: only a person decides");
 					const by = ctx.principal.name;
-					const { data, people } = await now(ctx);
-					if (data.parts.phase !== "ready")
-						throw invalid("args", "review: not finished yet", { message: messages.message("tooEarly") });
-					const findings = includedIn(data.parts.findings ?? [], people);
-					if (JSON.stringify(findings.map(inOrder)) !== JSON.stringify(shown.map(inOrder)))
-						throw invalid("args", "review: the findings changed", { message: messages.message("changed") });
-					// On GitHub first: a decision that shows as made is one that got there.
-					const posted = await post(data.pr, verdict, as, findings, message.trim());
-					await did({ decision: { verdict, note: message.trim(), findings, by, at: epochNow(), posted } }, ctx);
+					if (!(await store.claim({ review: thing }, ctx)))
+						throw invalid("args", "review: it is being decided", { message: messages.message("deciding") });
+					const decided = async () => {
+						const { data, people } = await now(ctx);
+						if (data.parts.phase !== "ready")
+							throw invalid("args", "review: not finished yet", { message: messages.message("tooEarly") });
+						const findings = includedIn(data.parts.findings ?? [], people);
+						if (JSON.stringify(findings.map(inOrder)) !== JSON.stringify(shown.map(inOrder)))
+							throw invalid("args", "review: the findings changed", { message: messages.message("changed") });
+						// On GitHub first: a decision that shows as made is one that got there.
+						const posted = await post(data.pr, verdict, as, findings, message.trim());
+						await did({ decision: { verdict, note: message.trim(), findings, by, at: epochNow(), posted } }, ctx);
+						return { data, findings, posted };
+					};
+					const { data, findings, posted } = await decided().finally(() => store.unclaim({ review: thing }, ctx));
 					const numbers = findings.map(({ n }) => n);
 					// The agent only tidies up after it: not reaching it undoes nothing.
 					await sayInSession(
@@ -166,10 +150,12 @@ export default defineFacet((host, self) => {
 				},
 			};
 		},
-		making: async ({ thing, input }, ctx) => {
+		making: async ({ thing, workspace, input }, ctx) => {
 			const files = input.files.map(({ patch: _, ...file }) => file);
 			const stakes = await (await ctx.get(StakesRules, {})).of({ repo: input.pr.repo, files }, ctx);
 			await (await ctx.get(ReviewStore, {})).make({ review: thing, input, stakes }, ctx);
+			const { repo, number, head } = input.pr;
+			await (await ctx.get(Queue, {})).made({ review: thing, workspace, repo, number, head }, ctx);
 		},
 		deleted: async (thing, ctx) => {
 			await (await ctx.get(ReviewStore, {})).clear({ review: thing }, ctx);

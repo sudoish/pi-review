@@ -197,6 +197,7 @@ export const messages = reviewPlugin.messages({
 		tooEarly: "The review isn't finished yet.",
 		changed: "The comments changed while you were deciding. Look again, then decide.",
 		nothingToSay: "There is no comment to send.",
+		deciding: "This review is being decided right now. Look again in a moment.",
 		closed: "The pull request isn't open anymore.",
 		github: (why: string) => `GitHub said no: ${why}`,
 	},

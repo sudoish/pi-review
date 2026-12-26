@@ -1,5 +1,6 @@
 // A person's own stakes rules: `sudoish.review.json` in the Pi's config folder, on top of the plugin's (`stakes.ts`).
 
+import { type Automatic, automaticOf } from "./queue-rules.ts";
 import { DEFAULTS, type Rule, type Settings } from "./stakes.ts";
 
 const isText = (value: unknown): value is string => typeof value === "string" && value !== "";
@@ -7,10 +8,13 @@ const isText = (value: unknown): value is string => typeof value === "string" &&
 /** The settings a file's content makes, and what in it doesn't count, in words that name no value. */
 export function settingsOf(raw: Readonly<Record<string, unknown>> | undefined): {
 	readonly settings: Settings;
+	/** The review queue's; none: it is off. */
+	readonly automatic?: Automatic | undefined;
 	readonly problems: readonly string[];
 } {
 	if (raw === undefined) return { settings: DEFAULTS, problems: [] };
-	const problems: string[] = [];
+	const { automatic, problems: queue } = automaticOf(raw.automatic);
+	const problems: string[] = [...queue];
 	const rules: Rule[] = [];
 	if (raw.rules !== undefined && !Array.isArray(raw.rules)) problems.push('"rules" is not a list');
 	for (const [at, each] of (Array.isArray(raw.rules) ? raw.rules : []).entries()) {
@@ -30,5 +34,6 @@ export function settingsOf(raw: Readonly<Record<string, unknown>> | undefined): 
 		if (typeof lines === "number" && lines > 0) size[level] = lines;
 		else problems.push(`"size"'s ${level} is a number of lines`);
 	}
-	return { settings: { rules: [...rules, ...(raw.defaults === false ? [] : DEFAULTS.rules)], size }, problems };
+	const settings = { rules: [...rules, ...(raw.defaults === false ? [] : DEFAULTS.rules)], size };
+	return { settings, automatic, problems };
 }

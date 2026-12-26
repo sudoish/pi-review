@@ -79,7 +79,8 @@ export const Queue = reviewPlugin.local("queue", {
 	},
 });
 
-const Rows = reviewPlugin.table("queue", {
+/** "queue" was an unfinished one's, never written to. */
+const Rows = reviewPlugin.table("queue-rows", {
 	version: 1,
 	columns: { key: str(), row: json(Queued, { version: 1 }) },
 	key: ["key"],

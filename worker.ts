@@ -50,7 +50,6 @@ import { changesOf, hunksOf } from "./patch.ts";
 import { reviewFile } from "./turn-files.ts";
 
 const REVIEW_FROM = `\`review\` from ${agentTool(Workspace.name, "things")} or make's answer`;
-const OPEN = agentTool(Workspace.name, "open");
 const refused = (text: string) => invalid("args", `review: ${text}`);
 
 export default defineFacet((_host, self) => {
@@ -75,7 +74,7 @@ function make(here: SessionObjects["here"]) {
 		description:
 			"Starts the review of a pull request from its prepared turn (`bin/review <pr> --no-agent` prints the folder; it " +
 			"holds pr.json and context.md). Reads the facts and the diff itself and sets the stakes by rule. Answers " +
-			`\`{ review, stakes, fork, files }\`. The person sees nothing until you show it: next, call ${OPEN}({ thing: review }). ` +
+			`\`{ review, stakes, fork, files }\`. It opens next to the person's chat by itself once its phase is ready: don't open it. ` +
 			MAKER_NOTE,
 		parameters: obj({
 			workspace: opt(described(WorkspaceId, `Where to make it, else your session: ${WORKSPACE_FROM}.`)),

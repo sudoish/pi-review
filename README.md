@@ -6,8 +6,9 @@ you have, with its answer. Open what you doubt, press a key, and your review is 
 
 ## Use it
 
-In a session of the meta repo: `/proof-review <pull request>`. The page opens beside the conversation and fills as the
-agent works. The workflow is the `proof-review` skill in `~/dev/meta-work-n8n/agents/skills/proof-review`; this plugin is
+In a session of the meta repo: `/proof-review <pull request>`. The page fills as the agent works, in the session's Things.
+Once you can decide it opens as a tab next to the chat, with the keyboard; while you write to the agent it waits for a
+pause. Split it off and it stays there. The workflow is the `proof-review` skill in `~/dev/meta-work-n8n/agents/skills/proof-review`; this plugin is
 the page, the record of what was run, and the rules that hold the agent to it.
 
 ## Stakes, and how closely to read

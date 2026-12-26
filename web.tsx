@@ -5,9 +5,10 @@ import { Text } from "@earendil-works/elanor-react";
 import { agentTool, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { command, PolicyIcon, thingPage, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { thingMention } from "@earendil-works/pi-roam/v1/web/mentions";
-import { type CardCall, entryRenderer, toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
+import { type CardCall, entryRenderer, SessionParts, toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
 import { COMMANDS } from "./commands.ts";
 import { DecisionEntry, LeaveEntry, ReviewKind, ReviewView } from "./contract.ts";
+import { MAIN_TAB } from "./main-tab.tsx";
 import { messages } from "./messages.ts";
 import { REVIEW_READ, ReviewScreen } from "./review-view.tsx";
 import { DecisionBody, LeaveBody } from "./sent-row.tsx";
@@ -29,6 +30,7 @@ export default defineFacet((_host, self) => {
 			},
 		],
 	});
+	self.contribute(SessionParts, [MAIN_TAB]);
 	thingMention(self, ReviewKind, { title: messages.message("kindTitle"), icon: PolicyIcon });
 	entryRenderer(self, DecisionEntry, DecisionBody);
 	entryRenderer(self, LeaveEntry, LeaveBody);

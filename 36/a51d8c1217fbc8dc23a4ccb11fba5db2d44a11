@@ -1,0 +1,68 @@
+.github/workflows/check.yml
+  h_8a472ace01776f 1-35
+CHANGELOG.md
+  h_8a472ace01776f 5-8
+LICENSE
+  h_8a472ace01776f 1-21
+PRODUCT.md
+  h_8a472ace01776f 13,23
+README.md
+  h_8a472ace01776f 7,9-56,70,75,89-90,97-102,146,170,173-180
+examples/instructions.md
+  h_8a472ace01776f 1-18
+instructions.ts
+  h_8a472ace01776f 1-122
+look.ts
+  h_8a472ace01776f 1-77
+machine.ts
+  h_8a472ace01776f 50-56,68
+node_modules
+  h_8a472ace01776f 1
+own-contract.ts
+  h_8a472ace01776f 1-17
+own-desk.ts
+  h_8a472ace01776f 1-53
+own.ts
+  h_8a472ace01776f 1-58
+package.json
+  h_8a472ace01776f 4,6-13
+prepare.ts
+  h_8a472ace01776f 1-240
+queue-rules.ts
+  h_8a472ace01776f 69-70,100-101
+queue.ts
+  h_8a472ace01776f 32,90-101,103,105,155
+rules-file.ts
+  h_8a472ace01776f 14-21
+server.ts
+  h_8a472ace01776f 28,47
+settings.ts
+  h_8a472ace01776f 1-2,4,15,18,20-21,42
+test/browser/stranger.mjs
+  h_8a472ace01776f 1-86
+test/browser/world.mjs
+  h_8a472ace01776f 163-164,190,196,233,279-281
+test/migration.test.ts
+  h_8a472ace01776f 76,104,139
+test/own.test.ts
+  h_8a472ace01776f 1-66
+test/prepare.test.ts
+  h_8a472ace01776f 1-151
+test/tools.test.ts
+  h_8a472ace01776f 33,60
+turn-files.ts
+  h_8a472ace01776f 1
+worker.ts
+  h_8a472ace01776f 49-50,52,62-64,80-84,88-94,96-100,102-114,116-119,125-127
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "36a51d8c1217fbc8dc23a4ccb11fba5db2d44a11",
+  "prompts": {},
+  "humans": {
+    "h_8a472ace01776f": {
+      "author": "Thiago Pacheco <hi@sudoish.com>"
+    }
+  }
+}

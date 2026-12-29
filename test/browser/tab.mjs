@@ -44,6 +44,16 @@ async function run(engine) {
 		await page.keyboard.press("Enter");
 	};
 	const now = () => panes(page);
+	/** The panes' tabs of the session shown last, as the browser has them stored: written a moment after they are drawn. */
+	const saved = () =>
+		page.evaluate(() => {
+			const areas = Object.entries(localStorage)
+				.filter(([key]) => key.includes("pi.coding.area"))
+				.map(([, text]) => JSON.parse(text))
+				.sort((a, b) => b.lastUse - a.lastUse);
+			const groups = (node) => (node.kind === "group" ? [node] : node.children.flatMap(groups));
+			return groups(areas[0].value.tree).map(({ tabs }) => tabs.map((tab) => tab.split(":")[0]).join());
+		});
 
 	await say(unopened(reviewScript(world.change, { upTo: "proving" })));
 	await page.getByText("Done. The review").first().waitFor();
@@ -53,6 +63,7 @@ async function run(engine) {
 
 	await say(unopened(reviewScript(world.change)));
 	await check("a ready one is a tab next to the chat, with the keyboard", now, MAIN);
+	await check("and Pi keeps it so", saved, ["transcript,thing"]);
 	await page.reload();
 	await check("a reload keeps it", async () => (await now()).map(({ tabs, shown }) => ({ tabs, shown })), [
 		{ tabs: ["transcript", "thing"], shown: "thing" },

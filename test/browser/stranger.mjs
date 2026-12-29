@@ -65,8 +65,12 @@ try {
 	writeFileSync(join(world.home, "here.md"), "Here, say goodbye.\n");
 	const repo = pr.split("#")[0];
 	world.settings({ instructions: [{ repo, file: "~/here.md" }, "~/mine.md", { repo: "acme/*", file: "~/none.md" }] });
-	await new Promise((done) => setTimeout(done, 3000));
-	const again = await run(make);
+	// Pi reads a changed file a moment later: how long that took is told.
+	const saved = Date.now();
+	let again;
+	do again = await run(make);
+	while (again.ok?.instructions?.length === 0 && Date.now() - saved < 60_000);
+	console.log(`    new settings counted within ${Math.round((Date.now() - saved) / 1000)} s`);
 	const texts = again.ok?.instructions?.map(({ text }) => text.trim());
 	check(
 		"their instructions come with it",
@@ -78,6 +82,14 @@ try {
 	await new Promise((done) => setTimeout(done, 3000));
 	const without = await run(make);
 	check("and one that is missing stops it", /none\.md .*can't be read/.test(without.failed), JSON.stringify(without));
+	world.settings({ instructions: ["mine.md"] });
+	await new Promise((done) => setTimeout(done, 3000));
+	const wrong = await run(make);
+	check(
+		"so does a mistake in the settings",
+		/has a mistake.*instructions 1/.test(wrong.failed),
+		JSON.stringify(wrong),
+	);
 	check("the page had no errors", errors.length === 0, errors.join("\n"));
 } finally {
 	await browser.close();

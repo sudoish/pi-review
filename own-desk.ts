@@ -4,11 +4,10 @@ import { open } from "node:fs/promises";
 import { homedir } from "node:os";
 import { type FacetHost, invalid, type PiRoamPrincipal, until } from "@earendil-works/pi-roam/v1";
 import { configFile } from "@earendil-works/pi-roam/v1/server";
-import { instructionsFor } from "./own.ts";
+import { instructionsFor, ownOf } from "./own.ts";
 import { OwnDesk } from "./own-contract.ts";
 import { admitDesk } from "./queue-contract.ts";
 import { contentOf, RulesFile } from "./rules-file.ts";
-import { settingsOf } from "./settings.ts";
 
 /** The most of one file, in bytes: past it an agent would lose the review in it. */
 const FILE_MAX = 40_000;
@@ -20,7 +19,16 @@ export function serveOwn(host: FacetHost<PiRoamPrincipal>): void {
 			const file = self.follow(configFile(self, RulesFile).attach);
 			return {
 				of: async ({ repo }, ctx) => {
-					const { own } = settingsOf(contentOf(await until(file, () => true, ctx)));
+					const state = await until(file, () => true, ctx);
+					const layers = [state.layers.pi, state.layers.admin];
+					const { own, problems } = ownOf(contentOf(state) ?? {});
+					if (layers.some(({ kind }) => kind === "unreadable")) problems.unshift("the file can't be read");
+					// Going on without them would be a review the person didn't ask for.
+					if (problems.length > 0)
+						throw invalid(
+							"args",
+							`review: sudoish.review.json has a mistake, so no review starts: ${problems.join("; ")}`,
+						);
 					const instructions = await Promise.all(
 						instructionsFor(own.instructions, repo).map(async (name) => ({
 							file: name,

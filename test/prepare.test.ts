@@ -24,6 +24,8 @@ const pull = pullOf("Acme/hooks#7") ?? assert.fail();
 let folder: string;
 let origin: string;
 let env: NodeExecutionEnv;
+/** What `gh` says of the pull request from now on. */
+let github: (seen?: object, said?: object) => void;
 
 const git = (...args: string[]) =>
 	execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], {
@@ -53,16 +55,21 @@ beforeEach(() => {
 	const view = {
 		...{ title: "Retry\nthe hook", body: "Because.", url: pull.url, author: { login: "mira" }, state: "OPEN" },
 		...{ isDraft: false, isCrossRepository: true, baseRefName: "main", headRefName: "retry", additions: 1 },
-		...{ deletions: 1, changedFiles: 1, labels: [], commits: [], closingIssuesReferences: [] },
+		...{ deletions: 1, changedFiles: 1, labels: [], commits: [] },
 	};
 	const thread = { isResolved: false, isOutdated: true, path: "a.txt", line: null, originalLine: 1 };
 	const pullRequest = {
+		...{ baseRefOid: "", closingIssuesReferences: { nodes: [{ url: "https://github.com/Acme/hooks/issues/3" }] } },
 		reviewThreads: { nodes: [{ ...thread, comments: { nodes: [said] } }] },
 		reviews: { nodes: [{ ...said, body: "", state: "COMMENTED", submittedAt: "2026-01-01" }] },
 		comments: { nodes: [{ author: null, body: "Ping", createdAt: "2026-01-02" }] },
 	};
-	writeFileSync(join(folder, "view.json"), JSON.stringify(view));
-	writeFileSync(join(folder, "threads.json"), JSON.stringify({ data: { repository: { pullRequest } } }));
+	github = (seen = {}, said = {}) => {
+		writeFileSync(join(folder, "view.json"), JSON.stringify({ ...view, ...seen }));
+		const data = { repository: { pullRequest: { ...pullRequest, ...said } } };
+		writeFileSync(join(folder, "threads.json"), JSON.stringify({ data }));
+	};
+	github();
 	program("gh", `case "$1" in pr) cat ${folder}/view.json ;; api) cat ${folder}/threads.json ;; *) exit 1 ;; esac`);
 	env = new NodeExecutionEnv({
 		cwd: folder,
@@ -70,7 +77,9 @@ beforeEach(() => {
 			...process.env,
 			HOME: join(folder, "home"),
 			PATH: `${join(folder, "bin")}:${process.env.PATH}`,
-			GIT_CONFIG_COUNT: "1",
+			GIT_CONFIG_COUNT: "2",
+			GIT_CONFIG_KEY_1: "clone.defaultRemoteName",
+			GIT_CONFIG_VALUE_1: "upstream",
 			GIT_CONFIG_KEY_0: `url.file://${origin}.insteadOf`,
 			GIT_CONFIG_VALUE_0: "https://github.com/Acme/hooks.git",
 		},
@@ -100,6 +109,7 @@ it("checks out the head and says what it is, and starts a new turn for a new com
 		`merge_base: ${base}`,
 		`worktree: ${join(root, "pr-7")}`,
 		"Because.",
+		"- https://github.com/Acme/hooks/issues/3",
 	])
 		assert.ok(facts.includes(`${each}\n`), each);
 	assert.equal(JSON.parse(readFileSync(join(turn, "pr.json"), "utf8")).isCrossRepository, true);
@@ -117,12 +127,37 @@ it("checks out the head and says what it is, and starts a new turn for a new com
 
 	writeFileSync(join(turn, "../", `02-${next.slice(0, 7)}`, "comments.json"), "{}");
 	assert.equal(await prepare(pull, env, context), join(root, `reviews/pr-7/03-${next.slice(0, 7)}`));
-	writeFileSync(join(root, "pr-7/a.txt"), "mine");
-	await assert.rejects(prepare(pull, env, context), /pr-7 has changed files/);
+	writeFileSync(join(root, "pr-7/a.txt"), "changed by a build");
+	writeFileSync(join(root, "pr-7/left.txt"), "by an install");
+	await prepare(pull, env, context);
+	assert.equal(readFileSync(join(root, "pr-7/a.txt"), "utf8"), "three");
+	assert.ok(!existsSync(join(root, "pr-7/left.txt")));
 	// A worktree someone deleted by hand comes back.
 	rmSync(join(root, "pr-7"), { recursive: true });
 	await prepare(pull, env, context);
 	assert.ok(existsSync(join(root, "pr-7/a.txt")));
+});
+
+it("compares a merged one with its base as it was, under the repository's name now", async () => {
+	const base = commit("one");
+	git("checkout", "-qb", "retry");
+	const head = commit("two");
+	git("update-ref", "refs/pull/7/head", head);
+	git("checkout", "-q", "main");
+	git("merge", "-q", "--no-ff", "--no-edit", "retry");
+	git("branch", "-m", "main", "renamed");
+	github({ state: "MERGED" }, { baseRefOid: base });
+	const old = pullOf("Acme/webhooks#7") ?? assert.fail();
+	const facts = readFileSync(join(await prepare(old, env, context), "context.md"), "utf8");
+	assert.match(facts, new RegExp(`merge_base: ${base}\n`));
+	assert.match(facts, /github: Acme\/hooks\n/);
+});
+
+it("says what to do where gh isn't signed in", async () => {
+	program("gh", "echo 'To get started, run:  gh auth login' >&2; echo 'Or set GH_TOKEN' >&2; exit 4");
+	await assert.rejects(prepare(pull, env, context), /run `gh auth login`/);
+	program("gh", "echo 'Unknown JSON field: \"x\"' >&2; echo '  url' >&2; exit 1");
+	await assert.rejects(prepare(pull, env, context), /failed: Unknown JSON field/);
 });
 
 it("prepares two of a repository at once", async () => {

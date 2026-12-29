@@ -113,9 +113,10 @@ function make(here: SessionObjects["here"]) {
 						? await prepare(pull, env, context)
 						: await preparedBy(own.prepare, pull, env, context);
 			const { pr, files } = await turnOf(env, turn, context);
-			if (pull !== undefined && (pr.number !== pull.number || pr.repo.toLowerCase() !== pull.repo.toLowerCase()))
+			if (pull !== undefined && pr.number !== pull.number)
 				throw refused(`${turn} holds ${pr.repo}#${pr.number}, not ${pull.repo}#${pull.number}`);
-			own ??= await ownOf(pr.repo);
+			// By its name now: it may have been renamed since.
+			if (own === undefined || pr.repo.toLowerCase() !== pull?.repo.toLowerCase()) own = await ownOf(pr.repo);
 			const { instructions } = own;
 			const name = `${pr.repo.split("/")[1]}#${pr.number} ${pr.title}`.slice(0, 200);
 			return answered(

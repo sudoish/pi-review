@@ -52,7 +52,7 @@ export function pullOf(
 	const [owner, name] = [a ?? c, b ?? d];
 	if (owner === undefined || name === undefined || number === undefined) return undefined;
 	// Both become folders.
-	if ([owner, name].some((each) => /^[.-]/.test(each))) return undefined;
+	if ([owner, name].some((each) => /^(?:-.*|\.\.?)$/.test(each))) return undefined;
 	const repo = `${owner}/${name}`;
 	return { repo, number: Number(number), url: `https://github.com/${repo}/pull/${number}` };
 }

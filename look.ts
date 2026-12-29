@@ -72,6 +72,7 @@ async function ask<T>(query: string, vars: readonly string[]): Promise<T> {
 		limit: 60_000,
 	});
 	if (code === undefined) throw new Error("the GitHub CLI (gh) can't be run");
-	if (code !== 0) throw new Error(err.trim().split("\n").at(-1) || "gh said nothing of what went wrong");
+	if (code === 4) throw new Error("gh isn't signed in to GitHub: run `gh auth login`");
+	if (code !== 0) throw new Error(err.trim().split("\n")[0] || "gh said nothing of what went wrong");
 	return (JSON.parse(out) as { data: T }).data;
 }

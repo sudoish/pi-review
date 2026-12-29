@@ -8,7 +8,7 @@
 
 import { type Context, invalid } from "@earendil-works/pi-roam/v1";
 import { type Env, git, ran, written } from "./machine.ts";
-import type { pullOf } from "./own.ts";
+import { pullOf } from "./own.ts";
 
 const refused = (text: string) => invalid("args", `review: ${text}`);
 const MINUTE = 60_000;
@@ -17,7 +17,7 @@ type Pull = NonNullable<ReturnType<typeof pullOf>>;
 /** What `gh pr view` is asked for. */
 const FIELDS = [
 	...["title", "body", "url", "author", "state", "isDraft", "isCrossRepository", "baseRefName", "headRefName"],
-	...["additions", "deletions", "changedFiles", "labels", "commits", "closingIssuesReferences"],
+	...["additions", "deletions", "changedFiles", "labels", "commits"],
 ];
 type View = {
 	readonly title: string;
@@ -33,7 +33,6 @@ type View = {
 	readonly changedFiles: number;
 	readonly labels: readonly { readonly name: string }[];
 	readonly commits: readonly { readonly oid: string; readonly messageHeadline: string }[];
-	readonly closingIssuesReferences: readonly { readonly url: string }[];
 };
 
 /** Runs the person's own `command` for `pull`; answers the folder its output names on a line `turn: <full path>`. */
@@ -52,34 +51,38 @@ export async function preparedBy(command: readonly string[], pull: Pull, env: En
 
 /** Prepares `pull`; answers its turn's folder. The same commit, not decided on yet, has the same one. */
 export async function prepare(pull: Pull, env: Env, context: Context): Promise<string> {
-	const { repo, number } = pull;
-	const root = `${await homeOf(env, context)}/.pi-review/${repo.toLowerCase()}`;
-	const known = await gh(env, ["pr", "view", String(number), "-R", repo, "--json", FIELDS.join(",")], context);
+	const { number } = pull;
+	const known = await gh(env, ["pr", "view", String(number), "-R", pull.repo, "--json", FIELDS.join(",")], context);
 	const view = JSON.parse(known) as View;
+	// Its name now, where the repository was renamed.
+	const repo = pullOf(view.url)?.repo ?? pull.repo;
+	const said = await saidOn(env, repo, number, context);
+	const root = `${await homeOf(env, context)}/.pi-review/${repo.toLowerCase()}`;
 	const clone = await cloneOf(env, repo, root, context);
 	const [headRef, baseRef] = [`refs/pi-review/${number}/head`, `refs/pi-review/${number}/base`];
-	const wanted = [`+refs/pull/${number}/head:${headRef}`, `+refs/heads/${view.baseRefName}:${baseRef}`];
+	// A merged one is compared with its base as it was: the branch has the change by now, or is gone.
+	const base = view.state === "OPEN" ? `refs/heads/${view.baseRefName}` : said.baseRefOid;
+	const wanted = [`+refs/pull/${number}/head:${headRef}`, `+${base}:${baseRef}`];
 	await git(env, clone, ["fetch", "-q", "--no-tags", "origin", ...wanted], context, 10 * MINUTE);
 	const head = (await git(env, clone, ["rev-parse", headRef], context)).trim();
 	const mergeBase = (await git(env, clone, ["merge-base", baseRef, headRef], context)).trim();
 
 	const worktree = `${root}/pr-${number}`;
+	const exists = async () => written(await env.exists(worktree, context), "look for its worktree");
 	await git(env, clone, ["worktree", "prune"], context);
-	if (written(await env.exists(worktree, context), "look for its worktree")) {
-		if ((await git(env, worktree, ["status", "--porcelain"], context)).trim() !== "")
-			throw refused(
-				`${worktree} has changed files: look at them, then remove it with git -C ${clone} worktree remove`,
-			);
-		await git(env, worktree, ["checkout", "-q", "--detach", head], context, 10 * MINUTE);
-	} else await git(env, clone, ["worktree", "add", "-q", "--detach", worktree, head], context, 10 * MINUTE);
+	// It is the plugin's own: what an earlier review's install or build left in it goes.
+	if ((await exists()) && (await git(env, worktree, ["status", "--porcelain"], context)).trim() !== "")
+		await git(env, clone, ["worktree", "remove", "--force", worktree], context, 10 * MINUTE);
+	if (await exists()) await git(env, worktree, ["checkout", "-q", "--detach", head], context, 10 * MINUTE);
+	else await git(env, clone, ["worktree", "add", "-q", "--detach", worktree, head], context, 10 * MINUTE);
 
 	const turn = await turnFor(env, `${root}/reviews/pr-${number}`, head, context);
 	written(await env.createDir(turn, { recursive: true }, context), "make the review's folder");
 	const facts = { repo, number, head, mergeBase, worktree, turn };
 	const files = {
 		"pr.json": `${known.trim()}\n`,
-		"threads.md": await threadsOf(env, repo, number, context),
-		"context.md": contextFile(view, facts),
+		"threads.md": threadsFile(said, repo, number),
+		"context.md": contextFile(view, said, facts),
 	};
 	for (const [name, text] of Object.entries(files))
 		written(await env.writeFile(`${turn}/${name}`, text, context), `write ${name}`);
@@ -95,7 +98,8 @@ async function homeOf(env: Env, context: Context): Promise<string> {
 async function gh(env: Env, args: readonly string[], context: Context): Promise<string> {
 	const { exit, text } = await ran(env, ["gh", ...args], { timeout: 2 * MINUTE }, context);
 	if (exit === 127) throw refused("the GitHub CLI (gh) isn't installed here: https://cli.github.com");
-	if (exit !== 0) throw refused(`gh ${args.slice(0, 2).join(" ")} failed: ${text.trim().split("\n").at(-1)}`);
+	if (exit === 4) throw refused("gh isn't signed in to GitHub here: run `gh auth login`");
+	if (exit !== 0) throw refused(`gh ${args.slice(0, 2).join(" ")} failed: ${text.trim().split("\n")[0]}`);
 	return text;
 }
 
@@ -109,7 +113,13 @@ async function cloneOf(env: Env, repo: string, root: string, context: Context): 
 	const helper = "credential.https://github.com.helper";
 	const signIn = ["-c", `${helper}=`, "-c", `${helper}=!gh auth git-credential`];
 	const from = `https://github.com/${repo}.git`;
-	await git(env, root, ["clone", "-q", "--bare", "--filter=blob:none", ...signIn, from, made], context, 30 * MINUTE);
+	await git(
+		env,
+		root,
+		["clone", "-q", "--bare", "-o", "origin", "--filter=blob:none", ...signIn, from, made],
+		context,
+		30 * MINUTE,
+	);
 	const placed = await env.renameFile(made, clone, context);
 	if (placed.ok) return clone;
 	// Another review of the same repository was quicker.
@@ -138,6 +148,7 @@ const list = (all: readonly string[]) => (all.length === 0 ? "None." : all.map((
 
 function contextFile(
 	view: View,
+	said: Said,
 	at: { repo: string; number: number; head: string; mergeBase: string; worktree: string; turn: string },
 ): string {
 	const facts = {
@@ -169,7 +180,7 @@ ${view.body.trim() || "None."}
 
 ## Linked issues
 
-${list(view.closingIssuesReferences.map(({ url }) => url))}
+${list(said.closingIssuesReferences.nodes.map(({ url }) => url))}
 
 ## Commits
 
@@ -187,13 +198,16 @@ What was said on it is in \`threads.md\`, beside this file. Earlier turns are th
 }
 
 const THREADS = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
-	pullRequest(number: $number) {
+	pullRequest(number: $number) { baseRefOid closingIssuesReferences(first: 20) { nodes { url } }
 		reviewThreads(last: 100) { nodes { isResolved isOutdated path line originalLine
 			comments(first: 30) { nodes { author { login } body } } } }
 		reviews(last: 50) { nodes { author { login } state body submittedAt } }
 		comments(last: 100) { nodes { author { login } body createdAt } } } } }`;
-type Said = { readonly author: { readonly login: string } | null; readonly body: string };
-type Threads = {
+type Words = { readonly author: { readonly login: string } | null; readonly body: string };
+/** What GitHub has beside `gh pr view`'s: older versions of `gh` lack a word for some of it. */
+type Said = {
+	readonly baseRefOid: string;
+	readonly closingIssuesReferences: { readonly nodes: readonly { readonly url: string }[] };
 	readonly reviewThreads: {
 		readonly nodes: readonly {
 			readonly isResolved: boolean;
@@ -201,21 +215,23 @@ type Threads = {
 			readonly path: string;
 			readonly line: number | null;
 			readonly originalLine: number | null;
-			readonly comments: { readonly nodes: readonly Said[] };
+			readonly comments: { readonly nodes: readonly Words[] };
 		}[];
 	};
-	readonly reviews: { readonly nodes: readonly (Said & { state: string; submittedAt: string | null })[] };
-	readonly comments: { readonly nodes: readonly (Said & { createdAt: string })[] };
+	readonly reviews: { readonly nodes: readonly (Words & { state: string; submittedAt: string | null })[] };
+	readonly comments: { readonly nodes: readonly (Words & { createdAt: string })[] };
 };
 
-/** What was said on it already, so that nobody hears it twice. */
-async function threadsOf(env: Env, repo: string, number: number, context: Context): Promise<string> {
+async function saidOn(env: Env, repo: string, number: number, context: Context): Promise<Said> {
 	const [owner = "", name = ""] = repo.split("/");
 	const vars = ["-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `number=${number}`];
 	const text = await gh(env, ["api", "graphql", "-f", `query=${THREADS}`, ...vars], context);
-	const answer = JSON.parse(text) as { data: { repository: { pullRequest: Threads } } };
-	const { reviewThreads, reviews, comments } = answer.data.repository.pullRequest;
-	const words = ({ author, body }: Said) =>
+	return (JSON.parse(text) as { data: { repository: { pullRequest: Said } } }).data.repository.pullRequest;
+}
+
+/** What was said on it already, so that nobody hears it twice. */
+function threadsFile({ reviewThreads, reviews, comments }: Said, repo: string, number: number): string {
+	const words = ({ author, body }: Words) =>
 		`**${author?.login ?? "ghost"}**: ${line(body.replace(/<!--[\s\S]*?-->/g, "")).slice(0, 1500)}`;
 	const threads = reviewThreads.nodes.map(
 		(each) =>

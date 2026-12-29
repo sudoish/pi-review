@@ -23,7 +23,8 @@ the review opens as a tab next to the chat once you can decide. While you write 
 It works in `~/.pi-review`, with a clone of its own, never in your checkout. Delete the folder whenever no review is running.
 
 **Know this first: it is no sandbox.** Proving a pull request runs its code on your computer, as you. A fork's code runs only after
-you press **Allow running it**, and for anyone's the agent is told to read the diff first. If you wouldn't run a pull request
+you press **Allow running it**: the plugin refuses to before, and the agent is told to wait, but nothing stops an agent's own shell.
+For anyone's code it is told to read the diff first. If you wouldn't run a pull request
 yourself, don't have it reviewed here.
 
 ## Make it yours
@@ -46,9 +47,9 @@ The plugin brings the whole workflow: how to prove, judge and word a review. You
 - **Who wins:** yours add to the plugin's and win where the two disagree, the ones for a single repository last. What the plugin
   itself holds to stays, whatever a file says: nothing is called proven without evidence, `prove` runs no fork's code
   unasked, stakes come from rules, and the tools give agents no way to post.
-- **Where they come from:** your computer only, read when a review starts. Never from the pull request, or it could tell its reviewer
+- **Where they come from:** your computer only, read when a review starts (a change to the settings counts after a few seconds). Never from the pull request, or it could tell its reviewer
   what to think.
-- **If one can't be read**, the review doesn't start and says why. A file is 40 kB at most. Every agent of your Pi can read them,
+- **If one can't be read, or the settings have a mistake in them**, the review doesn't start and says why. A file is 40 kB at most. Every agent of your Pi can read them,
   so put no secrets there.
 
 Do you prepare pull requests your own way? `"prepare": ["~/bin/prepare-review", "{pr}"]` runs instead of the plugin's own, with the
@@ -136,7 +137,8 @@ true, nothing checks, and the page says so.
 - A claim can't be called proven without evidence at the reviewed commit, and a finding can't point outside the diff.
 - What wasn't run says so, and so does what the agent only inferred.
 - Your words for a comment are kept beside the agent's, never over them.
-- **It is no sandbox.** Proving a pull request runs its code as you. A fork's runs only after you press **Allow running it**.
+- **It is no sandbox.** Proving a pull request runs its code as you. `prove` runs a fork's only after you press **Allow running it**;
+  an agent's own shell is held to that by its instructions alone.
 
 - Only you post, or the queue where you let it approve: your two presses do, with your `gh` sign-in, from the server and never from an agent, and only while the pull
   request is still at the commit you reviewed. `Keep as draft` leaves it for you to submit on GitHub.

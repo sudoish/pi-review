@@ -1,0 +1,16 @@
+.github/workflows/check.yml
+  h_8a472ace01776f 36
+test/browser/world.mjs
+  h_8a472ace01776f 295-297
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9b9628ec51e19dd6570a0439e95671c7fce3ef5a",
+  "prompts": {},
+  "humans": {
+    "h_8a472ace01776f": {
+      "author": "Thiago Pacheco <hi@sudoish.com>"
+    }
+  }
+}

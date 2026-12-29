@@ -11,7 +11,9 @@ export const LIMITS = {
 	claim: 100,
 	note: 140,
 	because: 140,
+	chosen: 110,
 	option: 80,
+	optionWhy: 130,
 	tradeoff: 110,
 	worst: 130,
 	undo: 80,
@@ -67,9 +69,11 @@ export function tooLong(parts: Parts): string[] {
 		text(`claim ${id}'s note`, note, LIMITS.note);
 	}
 	text("path.because", path?.because, LIMITS.because);
+	text("path.chosen", path?.chosen, LIMITS.chosen);
 	count("path.options", path?.options, MOST.options);
-	for (const { option, tradeoff } of path?.options ?? []) {
+	for (const { option, why, tradeoff } of path?.options ?? []) {
 		text("an option", option, LIMITS.option);
+		text("an option's why", why, LIMITS.optionWhy);
 		text("an option's tradeoff", tradeoff, LIMITS.tradeoff);
 	}
 	text("risk.worst", risk?.worst, LIMITS.worst);

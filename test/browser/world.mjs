@@ -310,7 +310,7 @@ export function plainScript({ turn, before }) {
 		...PARTS,
 		brief: { ...PARTS.brief, fit: "matches" },
 		claims: claims.map(({ note: __, ...claim }) => claim),
-		path: { ...PARTS.path, judgment: "sound" },
+		path: { ...PARTS.path, judgment: "sound", options: [] },
 		risk: { ...risk, undo: { ...risk.undo, how: "revert" } },
 		steps: [{ ...PARTS.steps[0], id: "all", files: [{ path: "src/webhook-client.ts" }], attention: "skim" }],
 		findings: [],

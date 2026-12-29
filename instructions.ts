@@ -17,6 +17,9 @@ export const INSTRUCTIONS = [
 		"you couldn't run is unproven, with why. A setup that fails isn't a failed claim.",
 	"Write little. The person should be done before they would have read the diff: every text is one plain sentence, what is " +
 		"too long is refused, and what they need no more than a glance for you leave out. Say what happens, not what the code is.",
+	"path compares ways to solve it, so the person must never wonder whose each one is: chosen is what the pull request does, " +
+		"because judges that alone, and options are ways it does not take. Mark one better only where you would argue for " +
+		"it, with why (what it wins) apart from tradeoff (what it costs). If the author should hear of it, it is a finding too.",
 	"diagram, in phase judging, is a map of the running parts the change touches and one hop around them, and up to two " +
 		"journeys as sequences. Draw it where three or more parts interact or the order of calls matters; leave it out for a " +
 		"change two sentences explain, a refactor or a fix in one place. Name a part for its role when the program runs " +

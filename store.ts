@@ -38,7 +38,7 @@ import { diagramProblems } from "./diagram/shape.ts";
 import { hasLine, type Row as PatchRow, rowsOf } from "./patch.ts";
 import { reviewPlugin } from "./plugin.ts";
 import { readingOf } from "./reading.ts";
-import { DATA_V1, DATA_V2, PEOPLE_V1, PEOPLE_V2 } from "./stored.ts";
+import { DATA_V1, DATA_V2, DATA_V3, PEOPLE_V1, PEOPLE_V2 } from "./stored.ts";
 
 const NOBODY_YET: People = { picks: {}, wording: {}, read: {}, mayRun: false, own: {}, decision: null };
 const EVIDENCE_COUNT_MAX = 80;
@@ -90,7 +90,11 @@ export const ReviewsV3 = evolveTable(ReviewsV2, (t) =>
 	t.json("people", json(People, { version: 3, migrate: peopleOf })),
 );
 /** Version 4: a diagram, where the agent draws one. */
-const Reviews = evolveTable(ReviewsV3, (t) => t.json("data", json(ReviewData, { version: 3, migrate: dataOf })));
+export const ReviewsV4 = evolveTable(ReviewsV3, (t) =>
+	t.json("data", json(DATA_V3, { version: 3, migrate: dataOfV2 })),
+);
+/** Version 5: an approach says what the change does, and why another way is better. */
+const Reviews = evolveTable(ReviewsV4, (t) => t.json("data", json(ReviewData, { version: 4, migrate: dataOf })));
 
 function dataOfV1(old: JsonValue): JsonValue {
 	const { parts, ...data } = old as unknown as ReviewData & { parts: Parts & { movedTo?: string } };
@@ -99,6 +103,11 @@ function dataOfV1(old: JsonValue): JsonValue {
 }
 
 /** Version 2 had everything but the diagram, which a review may lack. */
+function dataOfV2(old: JsonValue, from: number): JsonValue {
+	return from === 1 ? dataOfV1(old) : old;
+}
+
+/** What version 3 didn't have, a review may lack too. */
 function dataOf(old: JsonValue, from: number): ReviewData {
 	return (from === 1 ? dataOfV1(old) : old) as unknown as ReviewData;
 }
@@ -291,6 +300,14 @@ function problemsOf(
 		if (state === "proven" && runs.length > 0 && runs.every((each) => each?.exit !== 0))
 			problems.push(`claim ${id} is proven, but every command behind it at the head failed`);
 		if (state === "unproven" && note === undefined) problems.push(`claim ${id} is unproven: say why in its note`);
+	}
+	const { path } = given;
+	if (path !== undefined) {
+		const better = path.options.filter((each) => each.better);
+		if (path.chosen === undefined) problems.push("path.chosen is missing: say what the pull request does");
+		if (better.length > 1) problems.push("two options are better: keep the one you would take");
+		if (better.some(({ why }) => why === undefined))
+			problems.push("the better option has no why: say what it wins over what the pull request does");
 	}
 	twice(
 		"claims",

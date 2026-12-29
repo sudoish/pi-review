@@ -93,6 +93,19 @@ async function run(engine) {
 	await check("the stakes are raised, and it says what to read", ({ stakes, depth, phase }) => {
 		return phase === "ready" && stakes === "high" && depth === "Read 2 steps";
 	});
+	const approach = page.getByRole("button", { name: /^Approach/ });
+	await approach.click();
+	await check("the approach says whose way each one is, and why another is better", ({ text }) =>
+		[
+			"Approach Sound, with concerns: the agent would do it another way",
+			"What this PR does Waits inside the request",
+			"What the agent would do instead Put the event back on the queue",
+			"Why it's better: No worker waits",
+			"What it costs: A new queue setting",
+			"Another way, not better Drop the event",
+		].every((each) => text.includes(each)),
+	);
+	await approach.click();
 	await check("all of it is a line each, on one screen", ({ open, tall }) => open.length === 0 && tall < 600);
 
 	if (VIM) {
@@ -325,10 +338,7 @@ async function run(engine) {
 	await phone.page.locator("[data-message]").first().click();
 	await phone.page.keyboard.insertText(reviewScript(world.change));
 	await phone.page.getByRole("button", { name: /send/i }).last().click();
-	await phone.page
-		.getByRole("button", { name: /^hooks#42/ })
-		.first()
-		.click();
+	// It opens by itself once it is ready.
 	await phone.page.getByRole("button", { name: /^Approve/ }).click({ timeout: 20_000 });
 	await phone.page.getByRole("button", { name: /^Submit/ }).click();
 	await posted("a phone submits too", ({ event }) => event === "APPROVE");

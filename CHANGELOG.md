@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The approach says whose way each one is: what the pull request does, what the agent would do instead with why and at what
+  cost, and the ways that are not better.
 - A review opens as a tab next to the chat, focused, once it is ready to decide on, instead of in a split.
 - The review queue: finds the pull requests that want your review, reviews each in a session of its own, notifies you, approves
   what is plain in every way where you let it, and archives the session once the review is submitted.

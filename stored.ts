@@ -1,6 +1,7 @@
 // The shapes version 1 stored a review in, as it declared them: what the table's history starts from. Never changed.
 
 import type { JsonValue, Schema } from "@earendil-works/pi-roam/v1";
+import { DIAGRAM_V3 } from "./stored-diagram.ts";
 
 export const DATA_V1 = {
 	type: "object",
@@ -538,6 +539,16 @@ export const DATA_V2 = (() => {
 	};
 	const { movedTo: _, ...parts } = next.properties.parts.properties;
 	next.properties.parts.properties = { ...parts, headThen: { type: "string", maxLength: 40 } };
+	return next as unknown as Schema<JsonValue>;
+})();
+
+/** Version 3 of a review: a diagram, and an approach that named neither what the change does nor why another is better. */
+export const DATA_V3 = (() => {
+	const next = structuredClone(DATA_V2) as unknown as {
+		properties: { parts: { properties: Record<string, unknown> } };
+	};
+	const { phase, brief, claims, ...parts } = next.properties.parts.properties;
+	next.properties.parts.properties = { phase, brief, claims, diagram: DIAGRAM_V3, ...parts };
 	return next as unknown as Schema<JsonValue>;
 })();
 

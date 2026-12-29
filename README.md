@@ -53,7 +53,7 @@ you on your Mac when one is ready. Submit it, and its session is archived. It is
 ```
 
 - **It approves by itself** only a review with low stakes, not raised, where every claim was proven by running it, the approach
-  is sound, the description matches, it is easy to undo, there is no comment of any kind, it is no fork and GitHub confirms
+  is sound and the agent has no better one, the description matches, it is easy to undo, there is no comment of any kind, it is no fork and GitHub confirms
   its commit is still the newest. The server checks that and posts it, never the agent. What a claim's result means is still the
   agent's word. Before it posts, the server asks GitHub: it holds back where you reviewed that commit there or last asked for changes,
   and works the stakes out again from GitHub's own list of files. One whose outcome isn't known is looked up, never sent again.

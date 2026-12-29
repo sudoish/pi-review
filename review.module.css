@@ -285,6 +285,54 @@
 	font-weight: 600;
 }
 
+/* Whose way it is comes first: what the pull request does and what the agent would do must never be taken for each other. */
+.way {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	max-inline-size: 75ch;
+}
+
+.way:first-child,
+.way + .way {
+	margin-block-start: var(--semantic-dimension-space-gap-x-small);
+}
+
+.way[data-suggested] {
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary-warning);
+}
+
+.wayName {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-label);
+}
+
+.way[data-suggested] > .wayName {
+	color: var(--semantic-color-text-on-secondary-fill-warning);
+}
+
+.wayWhat {
+	font-weight: 600;
+}
+
+.reasons {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.reasons dt {
+	display: inline;
+	color: var(--semantic-color-text-secondary);
+}
+
+.reasons dd {
+	display: inline;
+	margin: 0;
+}
+
 .close,
 .severity {
 	flex: none;

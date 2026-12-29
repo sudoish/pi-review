@@ -121,13 +121,26 @@ export const Path = obj({
 		oneOf("sound", "concerns", "unsound", "unclear"),
 		"Whether this is the right way to solve it: right layer, fit with the code around it, size.",
 	),
-	because: words(600),
+	/** Reviews from before it was asked for lack it. */
+	chosen: opt(
+		described(
+			words(300),
+			"What the pull request does, as an option beside the others: 'Waits in the request and sends again'.",
+		),
+	),
+	because: described(words(600), "Why the judgment, of what the pull request does; nothing here about another way."),
 	options: described(
 		arr(
 			obj({
 				option: words(300),
-				tradeoff: words(400),
-				better: described(bool(), "Whether you would take it over the one chosen."),
+				why: opt(
+					described(words(400), "Better: what it wins over what the pull request does. Otherwise left out."),
+				),
+				tradeoff: described(
+					words(400),
+					"Better: what it costs, nothing of what it wins. Otherwise: why the pull request's way is the better one.",
+				),
+				better: described(bool(), "Whether you would take it over what the pull request does; one at most."),
 			}),
 			{ max: 3 },
 		),

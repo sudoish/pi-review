@@ -80,26 +80,72 @@ export function Approach({ shown }: { readonly shown: Shown }) {
 	const { t } = useMessages(messages);
 	const { path } = shown.data.parts;
 	const better = path?.options.find((each) => each.better);
+	const others = path?.options.filter((each) => each !== better) ?? [];
 	const tone = path?.judgment === "sound" ? "good" : path?.judgment === "unsound" ? "bad" : "look";
 	return (
 		<Row
-			answer={path && (better === undefined ? t(path.judgment) : t("betterIs", better.option))}
+			answer={path && t(better === undefined ? path.judgment : (`${path.judgment}But` as const))}
 			id="path"
 			name={t("path")}
 			shown={shown}
 			tone={better === undefined ? tone : "look"}
 		>
-			<p>{path?.because}</p>
-			{path === undefined || path.options.length === 0 ? null : (
-				<ul className={styles.points}>
-					{path.options.map(({ option, tradeoff }) => (
-						<li key={option}>
-							{option}. <span className={styles.quiet}>{tradeoff}</span>
-						</li>
-					))}
-				</ul>
+			{path === undefined ? null : (
+				<>
+					<Way name={t("thisPull")} what={path.chosen}>
+						<p>{path.because}</p>
+					</Way>
+					{better === undefined ? null : (
+						<Way name={t("instead")} suggested what={better.option}>
+							<dl className={styles.reasons}>
+								{better.why === undefined ? null : (
+									<div>
+										<dt>{t("insteadWhy")}: </dt>
+										<dd>{better.why}</dd>
+									</div>
+								)}
+								<div>
+									<dt>{t(better.why === undefined ? "insteadBoth" : "insteadCost")}: </dt>
+									<dd>{better.tradeoff}</dd>
+								</div>
+							</dl>
+						</Way>
+					)}
+					{others.length === 0 ? null : (
+						<Way name={t("considered", others.length)}>
+							<ul className={styles.points}>
+								{others.map(({ option, tradeoff }) => (
+									<li key={option}>
+										{option.replace(/\.$/, "")}. <span className={styles.quiet}>{tradeoff}</span>
+									</li>
+								))}
+							</ul>
+						</Way>
+					)}
+				</>
 			)}
 		</Row>
+	);
+}
+
+/** One way to solve it: whose it is, what it is, and what speaks for or against it. */
+function Way({
+	name,
+	what,
+	suggested = false,
+	children,
+}: {
+	readonly name: string;
+	readonly what?: string | undefined;
+	readonly suggested?: boolean;
+	readonly children: ReactNode;
+}) {
+	return (
+		<section className={styles.way} data-suggested={suggested ? "" : undefined}>
+			<h3 className={styles.wayName}>{name}</h3>
+			{what === undefined ? null : <p className={styles.wayWhat}>{what}</p>}
+			{children}
+		</section>
 	);
 }
 

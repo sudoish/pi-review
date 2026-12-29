@@ -172,7 +172,7 @@ export function afterLook(
 
 /**
  * Why a finished review isn't approved without the person; `undefined`: it may be. Everything has to be plain: low
- * stakes by the rules and not raised, every claim seen to hold, a sound approach, a description that matches, easy to
+ * stakes by the rules and not raised, every claim seen to hold, a sound approach with none better, a description that matches, easy to
  * undo, nothing to say to the author, nothing a person did to it, not a fork and no commit since.
  */
 export function heldBack(data: ReviewData, people: People): string | undefined {
@@ -196,6 +196,7 @@ export function heldBack(data: ReviewData, people: People): string | undefined {
 		return "a claim rests on no run of it";
 	if (parts.risk?.undo.how !== "revert") return "it isn't easy to undo";
 	if ((parts.findings ?? []).length > 0) return "there are comments";
+	if (parts.path?.options.some(({ better }) => better)) return "the agent would do it another way";
 	if (depth !== "findings") return "there is code to read";
 	return undefined;
 }

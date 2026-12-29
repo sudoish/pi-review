@@ -149,12 +149,19 @@ export const PARTS: Parts = {
 	],
 	path: {
 		judgment: "concerns",
+		chosen: "Waits inside the request and sends again, up to five times.",
 		because: "Right layer, but waiting in the request holds a worker for up to 31 seconds.",
 		options: [
 			{
-				option: "put the event back on the queue with a delay",
-				tradeoff: "No worker waits and it survives a restart, for a new queue setting.",
+				option: "Put the event back on the queue with a delay",
+				why: "No worker waits, and an event survives a restart.",
+				tradeoff: "A new queue setting to deploy.",
 				better: true,
+			},
+			{
+				option: "Drop the event and tell the customer",
+				tradeoff: "Simpler, but the event is still lost, which is the problem here.",
+				better: false,
 			},
 		],
 	},

@@ -160,7 +160,8 @@ function prepare(root, { fork = false, plain = false } = {}) {
 	return { worktree, before, turn, head, pr, url, title: facts.title };
 }
 
-export async function startWorld() {
+/** With `real`, `gh` is the person's own, signed in: only for what reads. */
+export async function startWorld({ real = false } = {}) {
 	const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-review-")));
 	const [home, pi] = [join(root, "home"), join(root, "pi")];
 	for (const each of [home, pi]) mkdirSync(each, { mode: 0o700 });
@@ -186,11 +187,13 @@ printf '{"html_url":"https://github.com/acme/hooks/pull/42#pullrequestreview-1",
 		"terminal-notifier": `#!/bin/sh\nprintf '%s | %s\\n' "$2" "$4" >> ${github}/notified\n`,
 		look: `#!/bin/sh\ncat ${github}/wanted.json\n`,
 	};
+	if (real) delete programs.gh;
 	for (const [name, text] of Object.entries(programs)) {
 		writeFileSync(join(github, name), text);
 		chmodSync(join(github, name), 0o755);
 	}
 	const env = { ...process.env, SUDOISH_REVIEW_TURN_MS: "500", HOME: home, PATH: `${github}:${process.env.PATH}` };
+	if (real) env.GH_TOKEN = execFileSync("gh", ["auth", "token"], { encoding: "utf8" }).trim();
 	for (const name of ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]) delete env[name];
 	const heard = [];
 	const model = await startModel(heard);
@@ -227,7 +230,7 @@ printf '{"html_url":"https://github.com/acme/hooks/pull/42#pullrequestreview-1",
 		server.kill();
 		await gone;
 		model.server.close();
-		rmSync(root, { recursive: true, force: true });
+		rmSync(root, { recursive: true, force: true, maxRetries: 10 });
 	};
 	try {
 		// Copies: a Pi takes no plugin from a folder it runs in itself (`node_modules`).
@@ -273,6 +276,9 @@ printf '{"html_url":"https://github.com/acme/hooks/pull/42#pullrequestreview-1",
 			};
 			writeFileSync(join(pi, "sudoish.review.json"), JSON.stringify({ automatic }), { mode: 0o600 });
 		},
+		home,
+		/** Writes the person's settings. */
+		settings: (value) => writeFileSync(join(pi, "sudoish.review.json"), JSON.stringify(value), { mode: 0o600 }),
 		/** Sets what new sessions start with. */
 		defaults: (value) =>
 			writeFileSync(join(pi, "pi.json"), JSON.stringify({ kinds: { "pi.sessions.defaults": { value } } }), {

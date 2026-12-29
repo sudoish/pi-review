@@ -47,7 +47,13 @@ export async function ran(
 	throw invalid("args", `review: the command couldn't run: ${answer.error.message}`);
 }
 
-export async function git(env: Env, cwd: string, args: readonly string[], context: Context): Promise<string> {
+export async function git(
+	env: Env,
+	cwd: string,
+	args: readonly string[],
+	context: Context,
+	timeout = 120_000,
+): Promise<string> {
 	const hardened = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotepath=off"];
 	const plain = [
 		"-c",
@@ -59,7 +65,7 @@ export async function git(env: Env, cwd: string, args: readonly string[], contex
 		"-c",
 		"diff.mnemonicPrefix=false",
 	];
-	const answer = await ran(env, ["git", ...hardened, ...plain, ...args], { cwd, timeout: 120_000 }, context);
+	const answer = await ran(env, ["git", ...hardened, ...plain, ...args], { cwd, timeout }, context);
 	if (answer.exit !== 0) throw invalid("args", `review: git ${args[0]} in ${cwd} failed: ${answer.text.trim()}`);
 	if (answer.cut) throw invalid("args", `review: git ${args[0]} in ${cwd} answered more than can be read`);
 	return answer.text;

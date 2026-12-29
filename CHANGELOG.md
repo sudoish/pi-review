@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- It stands on its own: `make({ pr })` gets a pull request ready with only `git` and `gh`, and the whole workflow is the plugin's.
+- Your own instructions, for every review or a repository's, and your own way to prepare: `instructions` and `prepare` in
+  `sudoish.review.json`.
+- The review queue finds the pull requests that ask for your review by itself; `look` is for choosing them your way.
 - The approach says whose way each one is: what the pull request does, what the agent would do instead with why and at what
   cost, and the ways that are not better.
 - A review opens as a tab next to the chat, focused, once it is ready to decide on, instead of in a split.

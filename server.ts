@@ -25,6 +25,7 @@ import {
 import { DecisionEntry, FileRow, type Included, includedIn, LeaveEntry, ReviewKind, StakesRow } from "./contract.ts";
 import { post } from "./github.ts";
 import { messages } from "./messages.ts";
+import { serveOwn } from "./own-desk.ts";
 import { reviewPlugin } from "./plugin.ts";
 import { Queue, serveQueue } from "./queue.ts";
 import { contentOf, REPORTER, RulesFile } from "./rules-file.ts";
@@ -43,6 +44,7 @@ const StakesRules = reviewPlugin.local("stakes-rules", {
 export default defineFacet((host, self) => {
 	serveStore(host);
 	serveQueue(host);
+	serveOwn(host);
 	self.contribute(ConfigFiles, [RulesFile]);
 	contribute(host, REPORTER, (own) => {
 		const file = configFile(own, RulesFile);

@@ -29,6 +29,7 @@ import { configFile, makeWorkspace, ServerRuntime, Things } from "@earendil-work
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { type ReviewData, ReviewId } from "./contract.ts";
 import { filesOf, liveOf, post } from "./github.ts";
+import { lookOnGitHub } from "./look.ts";
 import { reviewPlugin } from "./plugin.ts";
 import { notify, runProgram } from "./programs.ts";
 import { Asked, admitDesk, QueueDesk, QueueState } from "./queue-contract.ts";
@@ -86,10 +87,22 @@ const Rows = reviewPlugin.table("queue-rows", {
 	key: ["key"],
 });
 
-const promptFor = ({ pr, again }: Queued): string =>
-	`${again === undefined ? "Proof-review" : "Prepare a new turn and make a new proof review, of its newest commit:"} ${pr.url}
+/** What the person's own look command prints. */
+async function lookWith(command: readonly string[], add: readonly string[]): Promise<unknown> {
+	const { code, out, err } = await runProgram([...command, ...add], { limit: 120_000 });
+	const said = err.trim().split("\n").at(-1) || "it printed no list of pull requests";
+	if (code !== 0) throw new Error(code === undefined ? `${command[0]} can't be run` : said);
+	try {
+		return JSON.parse(out);
+	} catch {
+		throw new Error(said);
+	}
+}
 
-Follow the proof-review skill, its section on the review queue too. The queue started this and nobody is watching: ask no questions, do what you can, and stop once the review is ready.`;
+const promptFor = ({ pr, again }: Queued): string =>
+	`${again === undefined ? "Proof-review" : "There are new commits. Make a new proof review, of the newest one:"} ${pr.url}
+
+Read the instructions first, in Code Mode: describeNamespace("sudoish__review__review"), with their section on the review queue. The queue started this and nobody is watching: ask no questions, do what you can, and stop once the review is ready.`;
 
 export function serveQueue(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(Queue, (_params, self) => {
@@ -139,15 +152,7 @@ export function serveQueue(host: FacetHost<PiRoamPrincipal>): void {
 		};
 
 		const lookNow = async (automatic: Automatic, add: readonly string[], ctx: Root) => {
-			const { code, out, err } = await runProgram([...automatic.look, ...add], { limit: 120_000 });
-			const said = err.trim().split("\n").at(-1) || "it printed no list of pull requests";
-			if (code !== 0) throw new Error(code === undefined ? `${automatic.look[0]} can't be run` : said);
-			let found: unknown;
-			try {
-				found = JSON.parse(out);
-			} catch {
-				throw new Error(said);
-			}
+			const found = automatic.look === undefined ? await lookOnGitHub(add) : await lookWith(automatic.look, add);
 			const wrong = checkValue(WantedList, found);
 			if (wrong !== undefined) throw new Error(`its list isn't as expected: ${JSON.stringify(wrong)}`);
 			const byHand = add.length > 0;

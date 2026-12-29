@@ -30,7 +30,7 @@ cpSync(fileURLToPath(new URL("../", import.meta.url)), ROOT, {
 const ENVIRONMENTS = fileURLToPath(
 	new URL("../node_modules/@earendil-works/pi-roam/plugins/environments/", import.meta.url),
 );
-after(() => rmSync(join(ROOT, ".."), { recursive: true, force: true }));
+after(() => rmSync(join(ROOT, ".."), { recursive: true, force: true, maxRetries: 10 }));
 
 process.env.REVIEW_TEST_API_KEY = "a value no command may see";
 
@@ -57,7 +57,7 @@ afterEach(async () => {
 		await h?.close(context);
 	} finally {
 		await t?.close(context);
-		rmSync(folder, { recursive: true, force: true });
+		rmSync(folder, { recursive: true, force: true, maxRetries: 10 });
 	}
 });
 

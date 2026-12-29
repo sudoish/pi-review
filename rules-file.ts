@@ -11,7 +11,14 @@ export const RulesFile = defineConfigFile({
 	name: "sudoish.review.json",
 	format: "jsonc",
 	schema: map(unknown()),
-	display: { "/rules": "present", "/size": "present", "/defaults": "present", "/automatic": "present" },
+	display: {
+		"/rules": "present",
+		"/size": "present",
+		"/defaults": "present",
+		"/automatic": "present",
+		"/instructions": "present",
+		"/prepare": "present",
+	},
 	reporters: [REPORTER],
 });
 

@@ -1,5 +1,7 @@
-// A person's own stakes rules: `sudoish.review.json` in the Pi's config folder, on top of the plugin's (`stakes.ts`).
+// A person's settings, `sudoish.review.json` in the Pi's config folder: stakes rules on top of the plugin's (`stakes.ts`),
+// what they add to every review (`own.ts`) and the review queue.
 
+import { type Own, ownOf } from "./own.ts";
 import { type Automatic, automaticOf } from "./queue-rules.ts";
 import { DEFAULTS, type Rule, type Settings } from "./stakes.ts";
 
@@ -10,11 +12,13 @@ export function settingsOf(raw: Readonly<Record<string, unknown>> | undefined): 
 	readonly settings: Settings;
 	/** The review queue's; none: it is off. */
 	readonly automatic?: Automatic | undefined;
+	readonly own: Own;
 	readonly problems: readonly string[];
 } {
-	if (raw === undefined) return { settings: DEFAULTS, problems: [] };
+	if (raw === undefined) return { settings: DEFAULTS, own: { instructions: [] }, problems: [] };
 	const { automatic, problems: queue } = automaticOf(raw.automatic);
-	const problems: string[] = [...queue];
+	const { own, problems: ownProblems } = ownOf(raw);
+	const problems: string[] = [...queue, ...ownProblems];
 	const rules: Rule[] = [];
 	if (raw.rules !== undefined && !Array.isArray(raw.rules)) problems.push('"rules" is not a list');
 	for (const [at, each] of (Array.isArray(raw.rules) ? raw.rules : []).entries()) {
@@ -35,5 +39,5 @@ export function settingsOf(raw: Readonly<Record<string, unknown>> | undefined): 
 		else problems.push(`"size"'s ${level} is a number of lines`);
 	}
 	const settings = { rules: [...rules, ...(raw.defaults === false ? [] : DEFAULTS.rules)], size };
-	return { settings, automatic, problems };
+	return { settings, automatic, own, problems };
 }

@@ -4,12 +4,56 @@ Pull request reviews that run the code first. An agent tries what the pull reque
 one screen: what changes in a sentence, how much is at stake, how many steps of the code to read, and a line for each question
 you have, with its answer. Open what you doubt, press a key, and your review is on GitHub.
 
-## Use it
+![A review: what changes, the stakes, and a line for each question](docs/review.png)
 
-In a session of the meta repo: `/proof-review <pull request>`. The page fills as the agent works, in the session's Things.
-Once you can decide it opens as a tab next to the chat, with the keyboard; while you write to the agent it waits for a
-pause. Split it off and it stays there. The workflow is the `proof-review` skill in `~/dev/meta-work-n8n/agents/skills/proof-review`; this plugin is
-the page, the record of what was run, and the rules that hold the agent to it.
+## Get started
+
+**1. You need** [Pi Roam](https://github.com/earendil-works/pi) 1.10 or newer, `git`, and the [GitHub CLI](https://cli.github.com)
+signed in (`gh auth login`). It reviews pull requests on github.com.
+
+**2. Install it.** In Pi, press Cmd+K, open **Plugins**, press **Add plugin** and paste:
+
+```text
+https://github.com/sudoish/pi-review
+```
+
+**3. Ask for a review** in any session: *Proof-review https://github.com/owner/name/pull/123*. The agent gets the code, runs it, and
+the review opens as a tab next to the chat once you can decide. While you write to the agent it waits for a pause.
+
+It works in `~/.pi-review`, with a clone of its own, never in your checkout. Delete the folder whenever no review is running.
+
+**Know this first: it is no sandbox.** Proving a pull request runs its code on your computer, as you. A fork's code runs only after
+you press **Allow running it**, and for anyone's the agent is told to read the diff first. If you wouldn't run a pull request
+yourself, don't have it reviewed here.
+
+## Make it yours
+
+The plugin brings the whole workflow: how to prove, judge and word a review. Yours goes on top, in files of your own that
+`sudoish.review.json` names, in your Pi's config folder (`~/.config/pi/server/default/` on a Mac):
+
+```jsonc
+{
+	"instructions": [
+		"~/reviews/mine.md", // for every review
+		{ "repo": "acme/*", "file": "~/reviews/acme.md" }, // for an owner's repositories
+		{ "repo": "acme/hooks", "file": "~/reviews/hooks.md" } // for one
+	]
+}
+```
+
+- **What to write:** where your tickets are, how to run a repository, what you always want looked at, how you talk to authors.
+  [`examples/instructions.md`](examples/instructions.md) is a start.
+- **Who wins:** yours add to the plugin's and win where the two disagree, the ones for a single repository last. What the plugin
+  itself holds to stays, whatever a file says: nothing is called proven without evidence, `prove` runs no fork's code
+  unasked, stakes come from rules, and the tools give agents no way to post.
+- **Where they come from:** your computer only, read when a review starts. Never from the pull request, or it could tell its reviewer
+  what to think.
+- **If one can't be read**, the review doesn't start and says why. A file is 40 kB at most. Every agent of your Pi can read them,
+  so put no secrets there.
+
+Do you prepare pull requests your own way? `"prepare": ["~/bin/prepare-review", "{pr}"]` runs instead of the plugin's own, with the
+address in place of `{pr}`. It has to print a line `turn: <a folder's full path>`; what goes in the folder is at the head of
+[`prepare.ts`](prepare.ts).
 
 ## Stakes, and how closely to read
 
@@ -23,13 +67,12 @@ may raise them with a reason; it can't lower them.
 | **Read N steps**, those marked closely | Any doubt the review itself has: medium stakes, a claim that wasn't run, concerns about the approach, a description that doesn't match, something to fix, hard to undo, or a step marked to read closely |
 | **No need to read the code** | None of those: low stakes, and everything held when it was run |
 
-Your own rules go in `sudoish.review.json` in your Pi's config folder (`~/.config/pi/server/default/` on a Mac). They count for
-reviews made after you save:
+Your own rules go in `sudoish.review.json` too. They count for reviews made after you save:
 
 ```jsonc
 {
 	"rules": [
-		{ "repo": "n8n-io/n8n", "paths": ["packages/core/**"], "level": "high", "because": "The execution engine" }
+		{ "repo": "acme/hooks", "paths": ["src/delivery/**"], "level": "high", "because": "Every webhook goes through it" }
 	],
 	"size": { "medium": 200, "high": 800 }, // changed lines
 	"defaults": true // false drops the plugin's own rules
@@ -43,14 +86,19 @@ you on your Mac when one is ready. Submit it, and its session is archived. It is
 
 ```jsonc
 "automatic": {
-	"project": "01a2…", // the id of the project its sessions go in
-	"look": ["~/dev/meta-work-n8n/bin/review", "queue"], // prints the pull requests wanted, as JSON (queue-rules.ts, Wanted)
-	"approve": true, // approve over the bar by itself; false when left out
+	"project": "01a2…", // the project its sessions go in: ask an agent there for its id
+	"approve": false, // see below before you say true
 	"every": 15, "days": [1, 2, 3, 4, 5], "from": 8, "to": 19, // minutes, days (0 is Sunday) and hours to start in
 	"atOnce": 2, // reviews running at once
 	"maxLines": 6000 // larger ones wait until you ask for them
 }
 ```
+
+It takes the open pull requests that ask for your review on GitHub. To choose them yourself, `"look": ["~/bin/my-look"]` names a
+command that prints them as JSON (`Wanted` in [`queue-rules.ts`](queue-rules.ts)), or with addresses after it, those.
+
+> **`"approve": true` lets it approve on GitHub in your name, without asking you.** It is off unless you write it. Its bar is high,
+> but it rests on what an agent says its evidence means, so turn it on only once you have seen enough of its reviews to trust them.
 
 - **It approves by itself** only a review with low stakes, not raised, where every claim was proven by running it, the approach
   is sound and the agent has no better one, the description matches, it is easy to undo, there is no comment of any kind, it is no fork and GitHub confirms
@@ -95,7 +143,7 @@ true, nothing checks, and the page says so.
 
 ## Keys
 
-With the [Vim keys plugin](https://github.com/sudoish/pi-vim) (`feat/plugin-parts` or newer) there is nothing to set up:
+With the [Vim keys plugin](https://github.com/sudoish/pi-vim) (newer than 0.1.1) there is nothing to set up:
 
 | Keys | |
 | --- | --- |
@@ -119,7 +167,14 @@ npm install --ignore-scripts
 npm run check && npm test
 npm run test:queue # the review queue on a throwaway Pi
 PI_VIM=~/dev/pi-vim npm run test:browser   # a whole review on a throwaway Pi, in WebKit and Chromium
+node test/browser/stranger.mjs   # a clean Pi and a real pull request; reads GitHub with your `gh`, writes nothing
 ```
 
-`contract.ts` has what a review holds, `stakes.ts` the rules and the reading depth, `worker.ts` the agents' tools,
-`review-view.tsx` the page, `diagram/` the drawing.
+`contract.ts` has what a review holds, `instructions.ts` the workflow agents follow, `own.ts` what people add, `prepare.ts` how a
+pull request is made ready, `stakes.ts` the rules and the reading depth, `worker.ts` the agents' tools, `review-view.tsx` the
+page, `diagram/` the drawing.
+
+## License
+
+[MIT](LICENSE), but for `diagram/`: its layout comes from [n8n Werk](https://github.com/n8n-io/werk)'s PR Review by Rodrigo Santos da
+Silva, under the [Apache License 2.0](diagram/LICENSE); [`diagram/NOTICE.md`](diagram/NOTICE.md) says what is whose.

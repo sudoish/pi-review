@@ -1,4 +1,4 @@
-// The turn's `review.md`, in the form the meta repo's `templates/review.md` has: its record of the review.
+// The turn's `review.md`, the record of a review that stays in its folder, for the next turn and for whoever looks later.
 
 import type { People, ReviewData } from "./contract.ts";
 

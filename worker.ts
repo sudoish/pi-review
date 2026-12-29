@@ -46,7 +46,10 @@ import {
 import type { Diagram } from "./diagram/shape.ts";
 import { INSTRUCTIONS } from "./instructions.ts";
 import { type Env, forEvidence, git, output, pictureType, ran, withoutSecrets, written } from "./machine.ts";
+import { pullOf } from "./own.ts";
+import { OwnDesk, OwnInstructions } from "./own-contract.ts";
 import { changesOf, hunksOf } from "./patch.ts";
+import { prepare, preparedBy } from "./prepare.ts";
 import { Named, QueueDesk, QueueState } from "./queue-contract.ts";
 import { reviewFile } from "./turn-files.ts";
 
@@ -56,8 +59,9 @@ const refused = (text: string) => invalid("args", `review: ${text}`);
 export default defineFacet((_host, self) => {
 	thingTools(self, ReviewKind, {
 		description:
-			"Pull request reviews that prove the change by running it, then guide a person to a decision. Read this " +
-			"namespace's instructions before the first one.",
+			"Pull request reviews that prove the change by running it, then guide a person to a decision: for a proof review, or " +
+			'to prove or run a pull request. The whole workflow is in describeNamespace("sudoish__review__review"): read it ' +
+			"before you call anything here.",
 		instructions: INSTRUCTIONS,
 		tools: ({ here }) => [make(here), prove(), picture(), write(), read(), exportPicked(), queue()],
 	});
@@ -73,24 +77,54 @@ function make(here: SessionObjects["here"]) {
 	return defineTool({
 		name: "make",
 		description:
-			"Starts the review of a pull request from its prepared turn (`bin/review <pr> --no-agent` prints the folder; it " +
-			"holds pr.json and context.md). Reads the facts and the diff itself and sets the stakes by rule. Answers " +
-			`\`{ review, stakes, fork, files }\`. It opens next to the person's chat by itself once its phase is ready: don't open it. ` +
+			"Starts the review of a pull request, once you read this namespace's instructions. Give `pr`: it gets the code (the first time in a repository can take " +
+			"minutes), checks out the head, collects what was said on it, reads the facts and the diff itself and sets the " +
+			"stakes by rule. Answers `{ review, stakes, fork, files, turn, worktree, mergeBase, instructions }`: read context.md " +
+			"and threads.md in the folder `turn`, work in `worktree`, and follow `instructions`, the person's own for this " +
+			"repository. The review opens next to the person's chat by itself once its phase is ready: don't open it. " +
 			MAKER_NOTE,
 		parameters: obj({
 			workspace: opt(described(WorkspaceId, `Where to make it, else your session: ${WORKSPACE_FROM}.`)),
-			turn: described(str({ min: 1, max: 1000 }), "The turn's folder, a full path."),
+			pr: opt(described(str({ min: 1, max: 500 }), "Its address on github.com, or `owner/name#number`.")),
+			turn: opt(
+				described(
+					str({ min: 1, max: 1000 }),
+					"Instead of `pr`: the full path of a turn's folder prepared already.",
+				),
+			),
 		}),
-		structuredOutputSchema: obj({ review: ReviewId, stakes: StakesRow, fork: bool(), files: int() }),
-		execute: async ({ workspace, turn }, api, context) => {
+		structuredOutputSchema: obj({
+			...{ review: ReviewId, stakes: StakesRow, fork: bool(), files: int() },
+			...{ turn: str(), worktree: str(), mergeBase: str(), instructions: OwnInstructions },
+		}),
+		execute: async ({ workspace, pr: ref, turn: given }, api, context) => {
 			const env = machineOf(api);
+			if ((ref === undefined) === (given === undefined)) throw refused("give `pr` or `turn`, one of them");
+			const pull = ref === undefined ? undefined : pullOf(ref);
+			if (ref !== undefined && pull === undefined)
+				throw refused(`${ref} is no pull request: give its address on github.com, or owner/name#number`);
+			const ownOf = (repo: string) => chord(async (ctx) => (await ctx.get(OwnDesk, {})).of({ repo }, ctx), context);
+			// First, as nothing should be fetched for a review that lacks its instructions.
+			let own = pull === undefined ? undefined : await ownOf(pull.repo);
+			const turn =
+				pull === undefined
+					? (given ?? "")
+					: own?.prepare === undefined
+						? await prepare(pull, env, context)
+						: await preparedBy(own.prepare, pull, env, context);
 			const { pr, files } = await turnOf(env, turn, context);
+			if (pull !== undefined && (pr.number !== pull.number || pr.repo.toLowerCase() !== pull.repo.toLowerCase()))
+				throw refused(`${turn} holds ${pr.repo}#${pr.number}, not ${pull.repo}#${pull.number}`);
+			own ??= await ownOf(pr.repo);
+			const { instructions } = own;
 			const name = `${pr.repo.split("/")[1]}#${pr.number} ${pr.title}`.slice(0, 200);
 			return answered(
 				await chord(async (ctx) => {
 					const review = await makeAsAgents(here, workspace, ReviewKind, { name, input: { pr, files } }, ctx);
 					const made = await getThingWith(ReviewKind, review, "read", ctx);
-					return { review, stakes: made.data.value.stakes, fork: pr.fork, files: files.length };
+					const { worktree, mergeBase } = pr;
+					const { stakes } = made.data.value;
+					return { review, stakes, fork: pr.fork, files: files.length, turn, worktree, mergeBase, instructions };
 				}, context),
 			);
 		},

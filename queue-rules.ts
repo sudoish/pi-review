@@ -66,8 +66,8 @@ export type Queued = Static<typeof Queued>;
 export type Automatic = {
 	/** The place its sessions are made in. */
 	readonly project: WorkspaceId;
-	/** The command that prints the pull requests wanted, as JSON; with addresses after it, those. */
-	readonly look: readonly string[];
+	/** A command that prints the pull requests wanted, as JSON; with addresses after it, those. None: `look.ts`. */
+	readonly look?: readonly string[];
 	/** Minutes between looks. */
 	readonly every: number;
 	/** Days (0 is Sunday) and hours it starts reviews in, local time. */
@@ -97,7 +97,8 @@ export function automaticOf(raw: unknown): { readonly automatic?: Automatic; rea
 	};
 	need(typeof project === "string" && project !== "", '"project" is the id of the place its sessions go in');
 	need(
-		Array.isArray(look) && look.length > 0 && look.every((each) => typeof each === "string" && each !== ""),
+		look === undefined ||
+			(Array.isArray(look) && look.length > 0 && look.every((each) => typeof each === "string" && each !== "")),
 		'"look" is a command, a list of words',
 	);
 	need(isInt(every, 1, 1440), '"every" is minutes');

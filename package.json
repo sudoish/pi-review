@@ -1,7 +1,16 @@
 {
 	"name": "pi-roam-review",
 	"version": "0.1.0",
+	"description": "Proof review for Pi Roam: pull requests are run before they are judged, and you decide on one screen",
 	"private": true,
+	"license": "MIT AND Apache-2.0",
+	"repository": "github:sudoish/pi-review",
+	"keywords": [
+		"pi-roam",
+		"pi-roam-plugin",
+		"code-review",
+		"pull-requests"
+	],
 	"type": "module",
 	"exports": {
 		"./contract": "./contract.ts"

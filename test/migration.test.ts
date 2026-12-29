@@ -73,7 +73,7 @@ it("reads a review version 1 wrote, and asks for its decision again", async () =
 			},
 		);
 	} finally {
-		await rm(folder, { recursive: true, force: true });
+		await rm(folder, { recursive: true, force: true, maxRetries: 10 });
 	}
 });
 
@@ -101,7 +101,7 @@ it("reads a review of before there were diagrams, and takes one", async () => {
 			},
 		);
 	} finally {
-		await rm(folder, { recursive: true, force: true });
+		await rm(folder, { recursive: true, force: true, maxRetries: 10 });
 	}
 });
 
@@ -136,7 +136,7 @@ it("reads an approach of before it said what the change does, and takes one that
 			},
 		);
 	} finally {
-		await rm(folder, { recursive: true, force: true });
+		await rm(folder, { recursive: true, force: true, maxRetries: 10 });
 	}
 });
 

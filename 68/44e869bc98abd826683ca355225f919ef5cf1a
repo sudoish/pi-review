@@ -1,0 +1,30 @@
+.gitignore
+  h_8a472ace01776f 2
+README.md
+  h_8a472ace01776f 26-27,50,52,140-141
+look.ts
+  h_8a472ace01776f 75-76
+own-desk.ts
+  h_8a472ace01776f 7,22-31
+own.ts
+  h_8a472ace01776f 55
+prepare.ts
+  h_8a472ace01776f 11,20,54-55,57-60,63-65,71,73-77,84-85,101-102,116-122,151,183,201,206-210,218,221-222,225,229-234
+test/browser/stranger.mjs
+  h_8a472ace01776f 68-73,85-92
+test/prepare.test.ts
+  h_8a472ace01776f 27-28,58,62,67-72,80-82,112,130-134,141-162
+worker.ts
+  h_8a472ace01776f 116,118-119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6844e869bc98abd826683ca355225f919ef5cf1a",
+  "prompts": {},
+  "humans": {
+    "h_8a472ace01776f": {
+      "author": "Thiago Pacheco <hi@sudoish.com>"
+    }
+  }
+}

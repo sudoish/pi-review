@@ -8,7 +8,7 @@ you have, with its answer. Open what you doubt, press a key, and your review is 
 
 ## Get started
 
-**1. You need** [Pi Roam](https://github.com/earendil-works/pi) 1.10 or newer, `git`, and the [GitHub CLI](https://cli.github.com)
+**1. You need** [Pi Roam](https://github.com/earendil-works/pi) 1.10 or newer (built and tested on 1.11.0), `git`, and the [GitHub CLI](https://cli.github.com)
 signed in (`gh auth login`). It reviews pull requests on github.com.
 
 **2. Install it.** In Pi, press Cmd+K, open **Plugins**, press **Add plugin** and paste:

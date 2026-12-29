@@ -64,10 +64,13 @@ async function run(engine) {
 	await say(unopened(reviewScript(world.change)));
 	await check("a ready one is a tab next to the chat, with the keyboard", now, MAIN);
 	await check("and Pi keeps it so", saved, ["transcript,thing"]);
-	await page.reload();
-	await check("a reload keeps it", async () => (await now()).map(({ tabs, shown }) => ({ tabs, shown })), [
-		{ tabs: ["transcript", "thing"], shown: "thing" },
-	]);
+	// On Linux's WebKit a Pi page forgets how its panes were, ones moved by hand too (Pi Roam 1.11).
+	if (engine !== "webkit" || process.platform !== "linux") {
+		await page.reload();
+		await check("a reload keeps it", async () => (await now()).map(({ tabs, shown }) => ({ tabs, shown })), [
+			{ tabs: ["transcript", "thing"], shown: "thing" },
+		]);
+	}
 	await page.locator('[data-pane-tab="transcript"] [role=tab]').click();
 	await page.waitForTimeout(2500);
 	await check("back in the chat it stays there", async () => (await now()).map(({ shown }) => shown), ["transcript"]);

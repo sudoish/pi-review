@@ -292,7 +292,9 @@ printf '{"html_url":"https://github.com/acme/hooks/pull/42#pullrequestreview-1",
 			const page = await context.newPage();
 			const errors = [];
 			page.on("pageerror", (error) => errors.push(error.message));
-			page.on("console", (each) => each.type() === "error" && errors.push(each.text()));
+			// Linux's WebKit doesn't know a word of Pi's own viewport tag, and says so on every page.
+			const known = (text) => /^Viewport argument key "interactive-widget" not recognized/.test(text);
+			page.on("console", (each) => each.type() === "error" && !known(each.text()) && errors.push(each.text()));
 			// An owner's link signs in once: a new one for each page.
 			await page.goto(cli("start").match(/http\S+owner\S+/)[0]);
 			await page.waitForURL((url) => !url.pathname.includes("sign-in"));

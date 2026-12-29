@@ -33,3 +33,4 @@ jobs:
           install="npx playwright install --with-deps webkit chromium-headless-shell"
           timeout 240 $install || timeout 240 $install
       - run: npm run test:browser
+      - run: node test/browser/tab.mjs
